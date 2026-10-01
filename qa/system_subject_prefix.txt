@@ -1,0 +1,55 @@
+package qa.system
+import android.os.Build
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import com.zaneschepke.wireguardautotunnel.core.compatibility.ForegroundAppAccessibilityService
+import timber.log.Timber
+class SystemPrivilegeSubject(val applicationScope: CoroutineScope) {
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    data class State(
+        val pairingInProgress: Boolean=false, val lastAction: String?=null, val lastError: String?=null,
+        val pairedOnce: Boolean=false, val manualPairingSuggested: Boolean=false,
+        val pairingAwaitingCode: Boolean=false, val pairingOverlayVisible: Boolean=false,
+        val offlinePersistenceEnabled: Boolean=false, val manualBootstrapRequired: Boolean=false,
+    )
+    val _state=MutableStateFlow(State())
+    class NotificationManager { fun cancel(id: Int) {} }
+    class FakeContext {
+        @Suppress("UNCHECKED_CAST")
+        fun <T> getSystemService(type: Class<T>): T=NotificationManager() as T
+    }
+    val context=FakeContext()
+    class Prefs {
+        fun edit()=Edit()
+        class Edit { fun putBoolean(key: String, value: Boolean)=this; fun apply() {} }
+    }
+    val prefs=Prefs()
+    val managerRequests=AtomicInteger()
+    val failureNotifications=AtomicInteger()
+    val pairEntered=CountDownLatch(1)
+    val pairRelease=CountDownLatch(1)
+    var blockPair=true
+    var pairResult=false
+    var connectionResult=true
+    inner class PairManager {
+        fun pair(host: String, port: Int, code: String): Boolean {
+            pairEntered.countDown()
+            if (blockPair) pairRelease.await(10,TimeUnit.SECONDS)
+            return pairResult
+        }
+        fun disconnect() {}
+    }
+    fun getOrCreateAdbManager(reset: Boolean): PairManager { managerRequests.incrementAndGet(); return PairManager() }
+    fun notifyPairingProgress(message: String) {}
+    fun notifyPairingResult(success: Boolean, message: String) { if(!success) failureNotifications.incrementAndGet() }
+    suspend fun connectWirelessAdb(reason: String)=connectionResult
+    suspend fun enableOfflineTcpModeInternal() {}
+    fun trigger()=pairWirelessDebuggingInternal(listOf("local1","local2","local3"),12345,"123456")
+    companion object {
+        const val PAIR_OPERATION_TIMEOUT_MS=10_000L
+        const val KEY_PAIRED_ONCE="paired_once"
+        const val PAIRING_NOTIFICATION_ID=3
+    }

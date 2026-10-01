@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_settings_apps">应用与授权</string>
+    <string name="ux_settings_apps_desc">兼容处理与权限准备集中管理</string>
+    <string name="ux_compat_steps">选择应用 → 选择处理方式 → 准备权限</string>
+    <string name="ux_compat_setup">一键准备</string>
+    <string name="ux_compat_setup_desc">连接特权；通过无障碍自动配对，随后配置使用情况、无障碍、通知和电池豁免。</string>
+    <string name="ux_compat_disabled">兼容模式已关闭</string>
+    <string name="ux_compat_choose_apps">先选择需要兼容的应用</string>
+    <string name="ux_compat_exclude_ready">仅排除应用无需前台监测授权</string>
+    <string name="ux_compat_fast_ready">系统事件快速识别已验证</string>
+    <string name="ux_compat_verifying">特权已连接，等待真实应用事件验证</string>
+    <string name="ux_compat_accessibility_ready">无障碍监测已连接，可选用特权快速识别</string>
+    <string name="ux_compat_usage_ready">使用情况兜底识别；一键准备可启用更快的事件识别</string>
+    <string name="ux_compat_missing">识别尚未准备好，请一键准备</string>
+    <string name="ux_compat_status">当前识别能力</string>
+    <string name="ux_advanced">高级选项</string>
+    <string name="ux_advanced_desc">恢复延迟、可选快速监测与诊断</string>
+    <string name="ux_permissions">其他应用授权</string>
+    <string name="ux_permissions_desc">选择应用和已声明权限，按需授权或撤销</string>
+    <string name="ux_permissions_note">使用已连接的 Root、内置 ADB 或已授权 Shizuku 执行系统权限操作；不等同于其他应用的 Shizuku 协议授权。</string>
+    <string name="ux_permission_usage">使用情况访问</string>
+    <string name="ux_permission_overlay">悬浮窗</string>
+    <string name="ux_permission_battery">电池优化豁免</string>
+    <string name="ux_permission_grant">授权所选权限</string>
+    <string name="ux_permission_revoke">撤销／恢复默认</string>
+    <string name="ux_permission_select_app">选择应用</string>
+    <string name="ux_permission_select">选择权限</string>
+    <string name="ux_permission_loading">正在加载应用…</string>
+    <string name="ux_permission_connect">先连接系统特权</string>
+    <string name="ux_permission_result">操作结果</string>
+    <string name="ux_permission_runtime_note">仅列出应用已声明的运行时／开发权限。Android 或厂商可能拒绝操作，执行后回读核验。</string>
+    <string name="ux_one_tap_authorize">一键授权</string>
+    <string name="ux_one_tap_authorize_desc">自动恢复连接，或打开配对页并通过无障碍读取配对码，完成后配置 WG Tunnel 权限。</string>
+    <string name="ux_authorizing">正在准备授权…</string>
+    <string name="ux_authorization_initial">首次可能需要确认系统权限并启用一次无障碍；厂商隐藏配对信息时需手动输入。</string>
+    <string name="ux_permission_ready">特权可用于权限操作</string>
+    <string name="ux_launch_compat">暂停 VPN 后打开</string>
+    <string name="ux_launch_shortcut">添加兼容启动快捷方式</string>
+    <string name="ux_launch_failed">VPN／接口仍可见、识别授权未就绪或兼容模式关闭；未打开应用。</string>
+    <string name="ux_launch_desc">长按已选应用，可在 VPN 暂停后打开或添加桌面快捷方式。</string>
+    <string name="ux_shortcut_failed">当前桌面不支持添加快捷方式</string>
+    <string name="ux_root_compat">Root 相容：VPN 隱藏方案</string>
+    <string name="ux_root_compat_desc">已支援 Root 事件識別；保留 VPN 同時隱藏，需要另裝 LSPosed／原生模組。查看方案說明，不會自動安裝。</string>
+</resources>

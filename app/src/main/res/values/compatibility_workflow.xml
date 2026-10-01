@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_settings_apps">Apps and permissions</string>
+    <string name="ux_settings_apps_desc">Compatibility and privilege setup in one place</string>
+    <string name="ux_compat_steps">Choose apps → choose behavior → prepare permissions</string>
+    <string name="ux_compat_setup">One-tap preparation</string>
+    <string name="ux_compat_setup_desc">Connect privileges, pair automatically with Accessibility, then configure usage access, Accessibility, notifications and battery exemption.</string>
+    <string name="ux_compat_disabled">Compatibility is off</string>
+    <string name="ux_compat_choose_apps">Choose at least one app first</string>
+    <string name="ux_compat_exclude_ready">App exclusion needs no foreground monitoring</string>
+    <string name="ux_compat_fast_ready">Fast system-event monitoring verified</string>
+    <string name="ux_compat_verifying">Privilege connected; waiting for a real activity event</string>
+    <string name="ux_compat_accessibility_ready">Accessibility monitoring connected; fast events are optional</string>
+    <string name="ux_compat_usage_ready">Usage-access fallback; prepare privileges for faster detection</string>
+    <string name="ux_compat_missing">Monitoring not ready; use one-tap preparation</string>
+    <string name="ux_compat_status">Current detection</string>
+    <string name="ux_advanced">Advanced options</string>
+    <string name="ux_advanced_desc">Recovery timing, optional fast monitor and diagnostics</string>
+    <string name="ux_permissions">Other app permissions</string>
+    <string name="ux_permissions_desc">Choose an app and a declared permission; grant or revoke explicitly</string>
+    <string name="ux_permissions_note">Uses connected Root, embedded ADB or authorized Shizuku. This does not replace the Shizuku authorization protocol for other apps.</string>
+    <string name="ux_permission_usage">Usage access</string>
+    <string name="ux_permission_overlay">Display over other apps</string>
+    <string name="ux_permission_battery">Battery optimization exemption</string>
+    <string name="ux_permission_grant">Grant selected permission</string>
+    <string name="ux_permission_revoke">Revoke / restore default</string>
+    <string name="ux_permission_select_app">Choose app</string>
+    <string name="ux_permission_select">Choose permission</string>
+    <string name="ux_permission_loading">Loading apps…</string>
+    <string name="ux_permission_connect">Connect privileges first</string>
+    <string name="ux_permission_result">Operation result</string>
+    <string name="ux_permission_runtime_note">Only declared runtime/development permissions are listed. Android or the vendor may reject an operation; results are read back.</string>
+    <string name="ux_one_tap_authorize">One-tap authorization</string>
+    <string name="ux_one_tap_authorize_desc">Automatically reconnect or open pairing, read the code through Accessibility and configure WG Tunnel permissions.</string>
+    <string name="ux_authorizing">Preparing authorization…</string>
+    <string name="ux_authorization_initial">First use may need a system permission prompt and one Accessibility enable step. OEMs that hide the pairing sheet require manual input.</string>
+    <string name="ux_permission_ready">Privileges available for permission operations</string>
+    <string name="ux_launch_compat">Pause VPN before opening</string>
+    <string name="ux_launch_shortcut">Add compatible launch shortcut</string>
+    <string name="ux_launch_failed">VPN or a tunnel interface is still visible, monitoring is unavailable, or compatibility is off; app was not opened.</string>
+    <string name="ux_launch_desc">Long-press a selected app to open after VPN pause or add a home-screen shortcut.</string>
+    <string name="ux_shortcut_failed">Home-screen shortcuts are unavailable</string>
+    <string name="ux_root_compat">Root compatibility: hiding options</string>
+    <string name="ux_root_compat_desc">Root events already use the fast monitor. Keeping VPN active while hiding it requires a separate LSPosed/native module; open the project documentation.</string>
+</resources>
