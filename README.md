@@ -4,9 +4,9 @@
 
 主要入口：设置 → 系统权限服务 → 内置 Shizuku 服务与应用授权。第三方应用自行请求授权；本软件负责显示申请、保存授权和撤销。
 
-请阅读 [服务操作与边界](EMBEDDED_SHIZUKU_SERVER_CN.md)、[设置与兼容方案](SETTINGS_AND_COMPATIBILITY_CN.md)。本轮 Debug、普通版与源码见 [GitHub 预发布](https://github.com/q527584278-rgb/wgtunnel-compatibility-private/releases/tag/v5.2.2-shizuku-server.1)；此前 compat-ui.1 附件没有完整内置 Shizuku 服务端。
+请阅读 [服务操作与边界](EMBEDDED_SHIZUKU_SERVER_CN.md)、[设置与兼容方案](SETTINGS_AND_COMPATIBILITY_CN.md)。本轮 Debug、普通版与源码见 [GitHub 预发布](https://github.com/q527584278-rgb/wgtunnel-compatibility-private/releases/tag/v5.2.2-shizuku-server.2)；此前 compat-ui.1 附件没有完整内置 Shizuku 服务端。
 
-没有真机 Binder/无线配对/目标应用闪退验收，不能承诺所有 Shizuku 客户端识别此管理器或所有 VPN 检测闪退已解决。现代 Provider/Binder 客户端是主兼容目标。
+已完成部分 Android 16 USB 真机验收，结果见 [真机验证记录](DEVICE_VALIDATION_CN.md)。无线配对、重启恢复和全部第三方客户端尚未验收，万达电影后台退出/重启仍未解决。现代 Provider/Binder 客户端是主兼容目标。
 
 源码保留上游 LICENSE 和第三方许可。签名密钥、ADB 私钥、个人数据不上传。
 

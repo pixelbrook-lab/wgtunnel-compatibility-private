@@ -44,7 +44,7 @@
 4. 回 WG Tunnel 撤销授权，确认 Probe 进程或 UserService 被停止，再开 Probe 不得执行高权限测试。
 5. 停止服务后客户端 Binder 应断开，重新启动后可再次发现；单次授权不能在新进程/服务重启后自动变为永久授权。
 
-这些是真机验收步骤，不表示已在本机执行。当前只有构建、JVM 授权逻辑测试、模拟 Android 依赖回归、签名和 APK 内容检查；未完成真实 Binder、无线配对和小米 17 Pro Android 16 上的第三方客户端验收。
+已在小米 17 Pro Android 16 通过 USB ADB 验证 Binder 发现、授权、UID=2000 UserService 和撤销后拒绝操作；完整结果见 DEVICE_VALIDATION_CN.md。无线配对、一键启动、重启恢复及所有第三方客户端仍未验收。
 
 ## 构建
 
