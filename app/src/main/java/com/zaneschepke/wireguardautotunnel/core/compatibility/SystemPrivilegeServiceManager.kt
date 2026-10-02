@@ -241,9 +241,7 @@ class SystemPrivilegeServiceManager(
                 if (!isOwnAccessibilityEnabled()) {
                     _state.value = _state.value.copy(awaitingAccessibility = true,
                         lastAction = "请启用一次 WG Tunnel 无障碍；返回后自动继续配对")
-                    withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
+                    openOwnAccessibilitySettings()
                     return@launch
                 }
                 val connected = withTimeoutOrNull(3000) {
@@ -751,7 +749,10 @@ class SystemPrivilegeServiceManager(
                         PermissionCommandPolicy.Request(PermissionCommandPolicy.Kind.BATTERY), true)
                     refreshState("compatibility_setup")
                     _state.value = _state.value.copy(permissionResult = results.joinToString("\n"),
-                        lastAction = "兼容权限配置完成，请查看逐项结果")
+                        setupPending = !accessibility, awaitingAccessibility = !accessibility,
+                        lastAction = if (accessibility) "兼容权限配置完成，请查看逐项结果"
+                            else "请在系统设置启用 WG Tunnel 无障碍，返回后继续验证")
+                    if (!accessibility) openOwnAccessibilitySettings()
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { _state.value = _state.value.copy(permissionResult = "配置未完成：${e.message}") }
                 finally { _state.value = _state.value.copy(permissionBusy = false) }
@@ -815,7 +816,24 @@ class SystemPrivilegeServiceManager(
         enableOwnAccessibilityInternal()
     }
 
+    /** OEM/Android versions may reject the service details action; keep a public settings fallback. */
+    private suspend fun openOwnAccessibilitySettings() =
+        withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .putExtra(Intent.EXTRA_COMPONENT_NAME, accessibilityComponent)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(details)
+            } catch (e: Exception) {
+                if (e !is SecurityException && e !is android.content.ActivityNotFoundException) throw e
+                Timber.i("Accessibility details unavailable; opening accessibility settings")
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
     private suspend fun enableOwnAccessibilityInternal(): Boolean {
+        if (isOwnAccessibilityEnabled() && ForegroundAppAccessibilityService.isRunning.value) return true
         if (!ensureReadyForShell()) return false
         val component = accessibilityComponent
         val get = runPrivilegedShell("settings get secure enabled_accessibility_services") ?: return false
@@ -830,7 +848,10 @@ class SystemPrivilegeServiceManager(
                     "settings put secure accessibility_enabled 1"
             )
         refreshState("accessibility_grant")
-        val ok = result?.exitCode == 0 && _state.value.accessibilityEnabled
+        val connected = if (result?.exitCode == 0 && _state.value.accessibilityEnabled) {
+            withTimeoutOrNull(3000) { ForegroundAppAccessibilityService.isRunning.filter { it }.first() } != null
+        } else false
+        val ok = connected
         _state.value =
             _state.value.copy(
                 lastAction =
