@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zaneschepke.wireguardautotunnel.R
 import com.zaneschepke.wireguardautotunnel.core.compatibility.PermissionCommandPolicy
 import com.zaneschepke.wireguardautotunnel.ui.LocalNavController
+import com.zaneschepke.wireguardautotunnel.ui.common.text.DescriptionText
 import com.zaneschepke.wireguardautotunnel.ui.common.button.SurfaceRow
 import com.zaneschepke.wireguardautotunnel.ui.navigation.Route
 import com.zaneschepke.wireguardautotunnel.viewmodel.SystemPrivilegeServiceViewModel
@@ -94,7 +95,7 @@ fun OtherAppPermissionsScreen(viewModel: SystemPrivilegeServiceViewModel = koinV
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(apps.orEmpty().filter { it.label.contains(search, true) || it.packageName.contains(search, true) },
                         key = { it.packageName }) { app ->
-                        SurfaceRow(title = app.label, description = { Text(app.packageName) }, onClick = {
+                        SurfaceRow(title = app.label, description = { DescriptionText(app.packageName) }, onClick = {
                             selectedPackage = app.packageName
                             selectedPermission = ""
                             loadError = null
@@ -131,22 +132,26 @@ fun OtherAppPermissionsScreen(viewModel: SystemPrivilegeServiceViewModel = koinV
                 }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text(stringResource(android.R.string.cancel)) } })
     }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(stringResource(R.string.ux_permissions_note), style = MaterialTheme.typography.bodySmall) }
+    Surface(color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text(stringResource(R.string.ux_permissions_note), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (!state.commandReady) item {
             SurfaceRow(title = stringResource(R.string.ux_permission_connect),
                 onClick = { nav.push(Route.SystemPrivilegeService) })
         }
         item { SurfaceRow(title = selectedApp?.label ?: stringResource(
             if (apps == null) R.string.ux_permission_loading else R.string.ux_permission_select_app),
-            description = { Text(selectedPackage) }, enabled = apps != null && !state.permissionBusy,
+            description = { if (selectedPackage.isNotBlank()) DescriptionText(selectedPackage) }, enabled = apps != null && !state.permissionBusy,
             onClick = { showApps = true }) }
         item { SurfaceRow(title = selected?.label ?: stringResource(R.string.ux_permission_select),
             enabled = choices.isNotEmpty() && !state.permissionBusy, onClick = { showPermissions = true }) }
-        item { Text(stringResource(R.string.ux_permission_runtime_note), style = MaterialTheme.typography.bodySmall) }
-        item { Button(enabled = selected != null && state.commandReady && !state.permissionBusy,
+        item { Text(stringResource(R.string.ux_permission_runtime_note), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Button(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant), enabled = selected != null && state.commandReady && !state.permissionBusy,
             onClick = { confirmation = true }) { Text(stringResource(R.string.ux_permission_grant)) } }
-        item { OutlinedButton(enabled = selected != null && state.commandReady && !state.permissionBusy,
+        item { OutlinedButton(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.outlinedButtonColors(
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant), enabled = selected != null && state.commandReady && !state.permissionBusy,
             onClick = { confirmation = false }) { Text(stringResource(R.string.ux_permission_revoke)) } }
         if (state.permissionBusy) item { CircularProgressIndicator() }
         loadError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -154,5 +159,6 @@ fun OtherAppPermissionsScreen(viewModel: SystemPrivilegeServiceViewModel = koinV
             Text(stringResource(R.string.ux_permission_result), style = MaterialTheme.typography.titleMedium)
             Text(result)
         } }
+    }
     }
 }

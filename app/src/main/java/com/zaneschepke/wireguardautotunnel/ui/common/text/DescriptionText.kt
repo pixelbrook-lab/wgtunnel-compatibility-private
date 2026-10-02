@@ -5,7 +5,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
-import com.zaneschepke.wireguardautotunnel.ui.theme.Disabled
 
 @Composable
 fun DescriptionText(text: String, modifier: Modifier = Modifier, disabled: Boolean = false) {
@@ -13,7 +12,7 @@ fun DescriptionText(text: String, modifier: Modifier = Modifier, disabled: Boole
         text = text,
         style =
             MaterialTheme.typography.bodySmall.copy(
-                color = if (disabled) Disabled else MaterialTheme.colorScheme.outline
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             ),
         modifier = modifier,
     )
@@ -29,7 +28,7 @@ fun DescriptionText(
         text = text,
         style =
             MaterialTheme.typography.bodySmall.copy(
-                color = if (disabled) Disabled else MaterialTheme.colorScheme.outline
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             ),
         modifier = modifier,
     )

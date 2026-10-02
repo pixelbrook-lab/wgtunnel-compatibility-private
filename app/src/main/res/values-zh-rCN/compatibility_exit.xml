@@ -1,0 +1,4 @@
+<resources>
+<string name="compatibility_exit_title">退出后关闭后台</string>
+<string name="compatibility_exit_description">回到桌面后，在恢复 VPN 前关闭本次使用过的兼容应用。需要 Shizuku 授权；应用下次重新启动，后台通知和任务可能停止。默认关闭。</string>
+</resources>

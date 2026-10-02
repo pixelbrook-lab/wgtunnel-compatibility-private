@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zaneschepke.wireguardautotunnel.R
+import com.zaneschepke.wireguardautotunnel.core.compatibility.CompatibilityExitProtection
 import com.zaneschepke.wireguardautotunnel.core.compatibility.CompatibilityHandlingMode
 import com.zaneschepke.wireguardautotunnel.core.compatibility.VpnDetectionDiagnostics
 import com.zaneschepke.wireguardautotunnel.ui.LocalNavController
@@ -47,6 +48,7 @@ fun CompatibilityAdvancedScreen(
     settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    var exitCleanup by remember { mutableStateOf(CompatibilityExitProtection.enabled(context)) }
     val navController = LocalNavController.current
     val settingsState by settingsViewModel.collectAsState()
     var showRestoreDelayDialog by remember { mutableStateOf(false) }
@@ -195,6 +197,18 @@ fun CompatibilityAdvancedScreen(
         GroupLabel(
             stringResource(R.string.compatibility_advanced_settings),
             Modifier.padding(horizontal = 16.dp),
+        )
+        if (smartPause) SurfaceRow(
+            title = stringResource(R.string.compatibility_exit_title),
+            description = { DescriptionText(stringResource(R.string.compatibility_exit_description)) },
+            trailing = { ThemedSwitch(exitCleanup, { enabled ->
+                exitCleanup = enabled
+                CompatibilityExitProtection.setEnabled(context, enabled)
+            }) },
+            onClick = {
+                exitCleanup = !exitCleanup
+                CompatibilityExitProtection.setEnabled(context, exitCleanup)
+            },
         )
         SurfaceRow(
             leading = { Icon(Icons.Outlined.Restore, contentDescription = null) },

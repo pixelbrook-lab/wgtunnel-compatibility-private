@@ -10,3 +10,9 @@ object ForegroundAppAccessibilityService {
  fun setCompatibilityEnabled(enabled: Boolean) {}
  fun setEnabledPackages(packages: Set<String>) {}
 }
+
+// Binder-backed cleanup is verified on-device; portable regressions keep it disabled.
+object CompatibilityExitProtection {
+ fun enabled(context: android.content.Context) = false
+ suspend fun closeBackground(context: android.content.Context, packageName: String) = false
+}

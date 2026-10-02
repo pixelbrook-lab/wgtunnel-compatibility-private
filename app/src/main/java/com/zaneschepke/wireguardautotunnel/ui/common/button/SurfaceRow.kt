@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.zaneschepke.wireguardautotunnel.ui.LocalIsAndroidTV
-import com.zaneschepke.wireguardautotunnel.ui.theme.Disabled
 
 @Composable
 fun SurfaceRow(
@@ -68,7 +67,7 @@ fun SurfaceRow(
                     else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                 )
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .defaultMinSize(minHeight = 42.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .animateContentSize(),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -113,7 +112,7 @@ fun SurfaceRow(
                         }
                         .run {
                             if (onClick != null) {
-                                focusable()
+                                focusable(enabled = enabled)
                             } else {
                                 this
                             }
@@ -139,7 +138,7 @@ fun SurfaceRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else Disabled,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (description != null) {
                         description()

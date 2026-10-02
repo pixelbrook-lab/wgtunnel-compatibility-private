@@ -5,7 +5,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.zaneschepke.wireguardautotunnel.ui.theme.Disabled
 
 @Composable
 fun ThemedSwitch(
@@ -28,9 +27,9 @@ fun ThemedSwitch(
                     uncheckedBorderColor = MaterialTheme.colorScheme.outline,
                     uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                     uncheckedIconColor = MaterialTheme.colorScheme.outline,
-                    disabledUncheckedBorderColor = Disabled,
-                    disabledUncheckedThumbColor = Disabled,
-                    disabledUncheckedIconColor = Disabled,
+                    disabledUncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledUncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledUncheckedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
     )
 }

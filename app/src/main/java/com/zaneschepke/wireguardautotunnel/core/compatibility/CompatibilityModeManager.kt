@@ -2,6 +2,7 @@ package com.zaneschepke.wireguardautotunnel.core.compatibility
 
 import android.app.ActivityManager
 import android.app.Application
+import android.provider.Telephony
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -70,6 +71,10 @@ class CompatibilityModeManager(
     }
 
     private val launchMutex = Mutex()
+    // Main-thread scoped: our transparent launch Activity is not a user departure.
+    private var explicitLaunchPreparing = false
+    private var explicitLaunchCandidate: String? = null
+    private val visitedCompatibilityPackages = mutableSetOf<String>()
     private val _isPaused = MutableStateFlow(false)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
@@ -158,20 +163,29 @@ class CompatibilityModeManager(
                         packageName !in mgr.enabledPackages) return@withLock false
                     if (!ForegroundAppAccessibilityService.isRunning.value && mgr.privilegedMonitorSources.isEmpty() &&
                         !mgr.foregroundAppDetector.hasUsageStatsPermission()) return@withLock false
-                    if (mgr.tunnelCoordinator.backendStatus.value.activeTunnels.isNotEmpty()) {
-                        mgr.handlePreemptiveEnter(packageName, confirmationWindowMs = 6000L)
-                        val paused = withTimeoutOrNull(4000) { mgr.isPaused.filter { it }.first() }
-                        if (paused == null) return@withLock false
+                    mgr.explicitLaunchPreparing = true
+                    mgr.explicitLaunchCandidate = packageName
+                    var dispatched = false
+                    try {
+                        if (mgr.tunnelCoordinator.backendStatus.value.activeTunnels.isNotEmpty()) {
+                            mgr.handlePreemptiveEnter(packageName, confirmationWindowMs = 6000L)
+                            val paused = withTimeoutOrNull(4000) { mgr.isPaused.filter { it }.first() }
+                            if (paused == null) return@withLock false
+                        }
+                        val generation = mgr.sessionGeneration
+                        if (!mgr.awaitVpnNetworkGone(VPN_NETWORK_GONE_TIMEOUT_MS) || !mgr.confirmNoVpnForExplicitLaunch() ||
+                            generation != mgr.sessionGeneration || !mgr.isEnabled ||
+                            mgr.handlingMode != CompatibilityHandlingMode.SMART_PAUSE ||
+                            packageName !in mgr.enabledPackages ||
+                            mgr.tunnelCoordinator.backendStatus.value.activeTunnels.isNotEmpty()) return@withLock false
+                        // No suspension between the last checks and dispatching the target Intent.
+                        launch()
+                        dispatched = true
+                        true
+                    } finally {
+                        mgr.explicitLaunchPreparing = false
+                        if (!dispatched) mgr.explicitLaunchCandidate = null
                     }
-                    val generation = mgr.sessionGeneration
-                    if (!mgr.awaitVpnNetworkGone(VPN_NETWORK_GONE_TIMEOUT_MS) || !mgr.confirmNoVpnForExplicitLaunch() ||
-                        generation != mgr.sessionGeneration || !mgr.isEnabled ||
-                        mgr.handlingMode != CompatibilityHandlingMode.SMART_PAUSE ||
-                        packageName !in mgr.enabledPackages ||
-                        mgr.tunnelCoordinator.backendStatus.value.activeTunnels.isNotEmpty()) return@withLock false
-                    // No suspension between the last checks and dispatching the target Intent.
-                    launch()
-                    true
                 }
             }
         }
@@ -690,6 +704,7 @@ class CompatibilityModeManager(
             } finally {
                 if (preemptiveConfirmation === confirmation) {
                     preemptiveConfirmation = null
+                    if (explicitLaunchCandidate == packageName) explicitLaunchCandidate = null
                     preemptivePackage = null
                     preemptiveJob = null
                 }
@@ -700,6 +715,7 @@ class CompatibilityModeManager(
     /** Formal foreground callbacks resolve the launch candidate without a 50 ms polling loop. */
     private fun onPreemptiveConfirmed(packageName: String) {
         val confirmation = preemptiveConfirmation ?: return
+        if (packageName == explicitLaunchCandidate) explicitLaunchCandidate = null
         if (!confirmation.isCompleted) confirmation.complete(packageName)
     }
 
@@ -712,7 +728,22 @@ class CompatibilityModeManager(
         // NEVER set useAccessibility here — this is called by both Accessibility and UsageStats
         // Only the Accessibility entry point (onForegroundAppDetected) should set it
 
+        // System panels and SMS are adjuncts of the last compatibility app, not a real exit.
+        // Do not start a fixed timer: reading a code/notification can legitimately take minutes.
+        val previousForeground = confirmedForegroundPackage
+        if (previousForeground in enabledPackages && packageName !in enabledPackages &&
+            (isTransientSystemPackage(packageName) || packageName == defaultSmsPackage)) {
+            Timber.i("CompatFix: ADJUNCT_UI_SESSION_RETAINED")
+            return
+        }
+
         // ALWAYS update confirmed foreground — this is the single source of truth
+        if (packageName == context.packageName && (explicitLaunchPreparing ||
+            (explicitLaunchCandidate != null && explicitLaunchCandidate == preemptivePackage))) {
+            Timber.i("CompatLaunchProbe EXPLICIT_LAUNCH_OWN_ACTIVITY_IGNORED")
+            return
+        }
+        if (packageName in enabledPackages && packageName != context.packageName) visitedCompatibilityPackages.add(packageName)
         val oldConfirmed = confirmedForegroundPackage
         confirmedForegroundPackage = packageName
         confirmedForegroundAt = SystemClock.elapsedRealtime()
@@ -1022,6 +1053,19 @@ class CompatibilityModeManager(
             return
         }
 
+        if (CompatibilityExitProtection.enabled(context)) {
+            for (packageName in visitedCompatibilityPackages.toList()) {
+                val closed = launchMutex.withLock {
+                    if (gen != sessionGeneration || confirmedForegroundPackage in enabledPackages) return@withLock false
+                    if (packageName !in enabledPackages) return@withLock false
+                    CompatibilityExitProtection.closeBackground(context, packageName)
+                }
+                Timber.i("CompatFix: COMPAT_BACKGROUND_CLOSE success=$closed")
+                if (gen != sessionGeneration || confirmedForegroundPackage in enabledPackages) return
+            }
+            visitedCompatibilityPackages.clear()
+        }
+
         // All checks passed
         _compatState.value = CompatState.RESUMING
         Timber.i("CompatFix: RESUME_ATTEMPT tunnelId=$tunnelId " +
@@ -1239,6 +1283,8 @@ class CompatibilityModeManager(
     // ==================== HELPERS ====================
 
     private fun clearRuntimeState() {
+        explicitLaunchCandidate = null
+        visitedCompatibilityPackages.clear()
         val hadSession = pausedByCompat || savedTunnelId != null
         preemptiveConfirmation?.cancel()
         preemptiveConfirmation = null
@@ -1406,6 +1452,10 @@ class CompatibilityModeManager(
      * Normal third-party apps are not included here, so switching from a compatibility app to WeChat
      * or any other ordinary app restores VPN using the normal configured delay.
      */
+    private val defaultSmsPackage: String? by lazy {
+        runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+    }
+
     private fun isTransientSystemPackage(packageName: String): Boolean =
         packageName == "android" ||
             packageName == "com.android.systemui" ||

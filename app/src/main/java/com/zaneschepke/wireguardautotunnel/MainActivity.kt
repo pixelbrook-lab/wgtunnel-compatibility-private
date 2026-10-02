@@ -486,6 +486,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             Scaffold(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                                 topBar = { DynamicTopAppBar(navState) },
                                 bottomBar = {
                                     if (navState.showBottomItems) {

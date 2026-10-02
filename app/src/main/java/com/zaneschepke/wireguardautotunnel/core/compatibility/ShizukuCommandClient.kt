@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.os.IBinder
 import com.zaneschepke.wireguardautotunnel.core.compatibility.shizuku.IPrivilegeCommands
 import com.zaneschepke.wireguardautotunnel.core.compatibility.shizuku.PrivilegeCommandsUserService
@@ -19,6 +20,7 @@ import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import timber.log.Timber
 
 object ShizukuCommandClient {
     data class Result(val stdout: String, val exitCode: Int)
@@ -35,7 +37,8 @@ object ShizukuCommandClient {
         var connection: ServiceConnection? = null
         try {
             withTimeout(15000) {
-                val service = withContext(Dispatchers.Main.immediate) {
+                val bindStarted = SystemClock.elapsedRealtime()
+                val service = withContext(Dispatchers.IO) {
                     suspendCancellableCoroutine<IPrivilegeCommands> { continuation ->
                         val callback = object : ServiceConnection {
                             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -53,16 +56,22 @@ object ShizukuCommandClient {
                         catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
                     }
                 }
+                Timber.i("PrivilegeCommand: BIND_DONE elapsedMs=${SystemClock.elapsedRealtime() - bindStarted}")
                 withContext(Dispatchers.IO) {
+                    val executeStarted = SystemClock.elapsedRealtime()
                     val json = JSONObject(service.execute(command))
+                    Timber.i("PrivilegeCommand: EXECUTE_DONE elapsedMs=${SystemClock.elapsedRealtime() - executeStarted}")
                     Result(json.optString("stdout"), json.getInt("exitCode"))
                 }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
         finally {
-            withContext(NonCancellable + Dispatchers.Main.immediate) {
+            // Binder cleanup can wait on the server and ActivityManager. Never block UI timers.
+            withContext(NonCancellable + Dispatchers.IO) {
+                val cleanupStarted = SystemClock.elapsedRealtime()
                 connection?.let { runCatching { Shizuku.unbindUserService(args, it, true) } }
+                Timber.i("PrivilegeCommand: UNBIND_DONE elapsedMs=${SystemClock.elapsedRealtime() - cleanupStarted}")
             }
         }
     }

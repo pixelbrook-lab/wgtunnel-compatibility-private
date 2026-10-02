@@ -106,6 +106,51 @@ fun main() {
         check(!CompatibilityModeManager.launchAfterVpnPause("bank") { opened=true })
         check(!opened && f.coordinator.stops==0); f.manager.destroy()
     }
+    compatTest("late own activity cannot cancel a pending explicit target") {
+        val f=CompatFixture(); f.enable()
+        f.manager.setField("explicitLaunchPreparing",false)
+        f.manager.setField("explicitLaunchCandidate","bank")
+        f.manager.setField("preemptivePackage","bank")
+        f.manager.setField("confirmedForegroundPackage","desktop")
+        val method=f.manager.javaClass.getDeclaredMethod("handleForegroundAppChanged",String::class.java,Boolean::class.javaPrimitiveType)
+        method.isAccessible=true
+        method.invoke(f.manager,f.app.packageName,false)
+        check(f.manager.field("confirmedForegroundPackage")=="desktop")
+        check(f.manager.field("explicitLaunchCandidate")=="bank")
+        f.manager.destroy()
+    }
+    compatTest("own activity remains a real foreground transition without an explicit target") {
+        val f=CompatFixture(); f.enable()
+        f.manager.setField("confirmedForegroundPackage","desktop")
+        val method=f.manager.javaClass.getDeclaredMethod("handleForegroundAppChanged",String::class.java,Boolean::class.javaPrimitiveType)
+        method.isAccessible=true
+        method.invoke(f.manager,f.app.packageName,false)
+        check(f.manager.field("confirmedForegroundPackage")==f.app.packageName)
+        f.manager.destroy()
+    }
+    compatTest("system panel keeps the compatibility foreground beyond a fixed grace period") {
+        val f=CompatFixture(); f.enable(); f.manager.setField("confirmedForegroundPackage","bank")
+        val m=f.manager.javaClass.getDeclaredMethod("handleForegroundAppChanged",String::class.java,Boolean::class.javaPrimitiveType);m.isAccessible=true
+        m.invoke(f.manager,"com.android.systemui",false)
+        advanceTimeBy(60000);runCurrent()
+        check(f.manager.field("confirmedForegroundPackage")=="bank" && f.coordinator.starts==0)
+        f.manager.destroy()
+    }
+    compatTest("default SMS remains an adjunct of the compatibility app") {
+        val f=CompatFixture(); f.enable(); f.manager.setField("confirmedForegroundPackage","bank")
+        val m=f.manager.javaClass.getDeclaredMethod("handleForegroundAppChanged",String::class.java,Boolean::class.javaPrimitiveType);m.isAccessible=true
+        m.invoke(f.manager,"com.android.mms",false)
+        advanceTimeBy(60000);runCurrent()
+        check(f.manager.field("confirmedForegroundPackage")=="bank" && f.coordinator.starts==0)
+        f.manager.destroy()
+    }
+    compatTest("desktop is a real exit after a system panel") {
+        val f=CompatFixture(); f.enable(); f.manager.setField("confirmedForegroundPackage","bank")
+        val m=f.manager.javaClass.getDeclaredMethod("handleForegroundAppChanged",String::class.java,Boolean::class.javaPrimitiveType);m.isAccessible=true
+        m.invoke(f.manager,"com.android.systemui",false);m.invoke(f.manager,"com.miui.home",true)
+        check(f.manager.field("confirmedForegroundPackage")=="com.miui.home")
+        f.manager.destroy()
+    }
     test("glob literal regex metacharacters") {
         listOf("Cafe[5G]","Office(A)","A+B","a.b","x|y","a^b$","{wifi}").forEach { assertMatch(it,it,true) }
         assertMatch("a.b","axb",false); assertMatch("Office(A)","OfficeA",false)

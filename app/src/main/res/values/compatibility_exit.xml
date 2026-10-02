@@ -1,0 +1,4 @@
+<resources>
+<string name="compatibility_exit_title">Close apps after leaving</string>
+<string name="compatibility_exit_description">Before restoring VPN, close selected compatibility apps used in this session. Requires Shizuku permission. Apps start fresh next time; background notifications and jobs may stop. Off by default.</string>
+</resources>
