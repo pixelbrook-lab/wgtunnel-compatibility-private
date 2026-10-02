@@ -1,0 +1,28 @@
+<resources>
+    <string name="embedded_title">内置 Shizuku 服务与应用授权</string>
+    <string name="embedded_menu_description">启动共享服务，管理其他支持 Shizuku 的应用</string>
+    <string name="embedded_description">启动后，支持 Shizuku 的应用可请求连接与授权。首次无 Root 使用需要无线调试配对。授权按 UID 生效，同 UID 应用共享权限。与外部 Shizuku 服务不能同时使用。部分应用硬编码官方管理器，可能无法识别。</string>
+    <string name="embedded_running">内置服务已运行</string>
+    <string name="embedded_stopped">内置服务未运行</string>
+    <string name="embedded_conflict">已有外部 Shizuku 服务，请先停止它再启动内置服务。</string>
+    <string name="embedded_start_failed">未收到内置服务 Binder，请查看服务日志并重新启动。</string>
+    <string name="embedded_start">一键启动内置服务</string>
+    <string name="embedded_stop">停止内置服务</string>
+    <string name="embedded_refresh">刷新应用列表</string>
+    <string name="embedded_prepare">正在准备 Root/无线调试连接；连接成功后自动启动内置服务。</string>
+    <string name="embedded_request_title">允许应用使用内置 Shizuku？</string>
+    <string name="embedded_request_text">%1$s
+%2$s
+UID：%3$d
+允许后可使用此服务的 ADB/Root 权限。请仅授权你信任的应用。</string>
+    <string name="embedded_allow">始终允许</string>
+    <string name="embedded_once">本次允许</string>
+    <string name="embedded_deny">拒绝</string>
+    <string name="embedded_granted">已授权</string>
+    <string name="embedded_denied">已拒绝</string>
+    <string name="embedded_not_requested">未授权，可由应用发起请求</string>
+    <string name="embedded_revoke">撤销授权并停止该应用</string>
+    <string name="embedded_reset">重置为可再次申请</string>
+    <string name="embedded_updated">授权状态已核对更新</string>
+    <string name="embedded_back">返回</string>
+</resources>

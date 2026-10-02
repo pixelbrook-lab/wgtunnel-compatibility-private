@@ -25,3 +25,7 @@ include(":networkmonitor")
 include(":tunnel")
 include(":hevtunnel")
 include(":pinger")
+
+include(":shizukuserver")
+
+include(":shizukuprobe")

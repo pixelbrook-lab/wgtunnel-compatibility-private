@@ -48,6 +48,9 @@
 
 	<uses-feature android:name="android.hardware.wifi"
 		android:required="false"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <permission android:name="${applicationId}.permission.SHIZUKU_MANAGER" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.SHIZUKU_MANAGER" />
     <application
         android:name=".WireGuardAutoTunnel"
         android:allowBackup="false"
@@ -172,10 +175,19 @@
 				android:resource="@xml/file_paths" />
 		</provider>
 
-        <!-- Optional Shizuku/Sui fast privileged path. If Shizuku is not installed/running,
-             WG Tunnel automatically keeps using its embedded Root/ADB compatibility monitor. -->
+        <!-- Shared embedded Shizuku manager/client provider. Root/ADB transport starts the
+             protocol server; external Shizuku remains an optional mutually exclusive source. -->
+        <activity android:name=".core.shizukuserver.ShizukuManagerActivity" android:exported="false" />
+        <activity android:name=".core.shizukuserver.ShizukuAuthorizationActivity"
+            android:exported="true" android:excludeFromRecents="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL">
+            <intent-filter>
+                <action android:name="${applicationId}.intent.action.REQUEST_PERMISSION" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <provider
-            android:name="rikka.shizuku.ShizukuProvider"
+            android:name=".core.shizukuserver.EmbeddedShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:multiprocess="false"
             android:enabled="true"

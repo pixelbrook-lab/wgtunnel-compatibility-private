@@ -948,6 +948,7 @@ class SystemPrivilegeServiceManager(
         Timber.i("SystemPrivilege EMBEDDED_READY mode=ROOT reason=$reason")
         applicationScope.launch(ioDispatcher) { refreshState("root_ready"); finishPendingCompatibilitySetup() }
         reconcileMonitor()
+        startSharedShizukuIfEnabled()
     }
 
     private suspend fun connectWirelessAdb(reason: String): Boolean {
@@ -1000,6 +1001,7 @@ class SystemPrivilegeServiceManager(
         Timber.i("SystemPrivilege EMBEDDED_READY mode=$mode reason=$reason")
         applicationScope.launch(ioDispatcher) { refreshState("adb_ready"); finishPendingCompatibilitySetup() }
         reconcileMonitor()
+        startSharedShizukuIfEnabled()
     }
 
     private suspend fun enableOfflineTcpModeInternal(): Boolean {
@@ -1088,6 +1090,23 @@ class SystemPrivilegeServiceManager(
             )
         if (!transportReady && current.mode != Mode.NONE) stopMonitor("transport_lost")
         Timber.i("SystemPrivilege REFRESH reason=$reason mode=${_state.value.mode} ready=${_state.value.ready} accessibility=$accessibility usage=$usage")
+    }
+
+    suspend fun startSharedShizuku(): String {
+        val server = com.zaneschepke.wireguardautotunnel.core.shizukuserver.EmbeddedShizuku
+        server.setEnabled(context, true)
+        if (!_state.value.ready || _state.value.mode == Mode.NONE) {
+            requestOneTapAuthorization()
+            return context.getString(com.zaneschepke.wireguardautotunnel.R.string.embedded_prepare)
+        }
+        return server.start(context) { command -> runPrivilegedShell(command)?.exitCode == 0 }
+    }
+
+    private fun startSharedShizukuIfEnabled() {
+        if (!com.zaneschepke.wireguardautotunnel.core.shizukuserver.EmbeddedShizuku.enabled(context)) return
+        applicationScope.launch {
+            runCatching { startSharedShizuku() }.onFailure { Timber.w(it, "Embedded Shizuku startup failed") }
+        }
     }
 
     private fun ensureReadyForShell(): Boolean = _state.value.ready || ShizukuCommandClient.authorized()

@@ -3,6 +3,7 @@ import com.android.build.api.variant.FilterConfiguration
 
 plugins {
     alias(libs.plugins.android.application)
+    id("dev.rikka.tools.refine") version "4.4.0"
     alias(libs.plugins.kotlinxSerialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.compose.compiler)
@@ -13,6 +14,17 @@ plugins {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Signed provider jars must retain their class bytes for JVM signature verification.
+// Refine is needed for Android hidden APIs, never for the cryptography provider.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.instrumentation.excludes.add("org/bouncycastle/**")
+        variant.hostTests.values.forEach { hostTest ->
+            hostTest.instrumentation.excludes.add("org/bouncycastle/**")
+        }
+    }
 }
 
 licensee {
@@ -253,8 +265,10 @@ dependencies {
 
     // Fast Activity events when the user already runs Shizuku/Sui. The UserService executes
     // locally as shell/root, avoiding the extra wireless-ADB stream hop for foreground signals.
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
+    implementation(project(":shizukuserver"))
+    compileOnly("dev.rikka.hidden:stub:4.4.0")
+    implementation("dev.rikka.tools.refine:runtime:4.4.0")
+
 
     // UI utilities
     implementation(libs.bundles.ui.utilities)

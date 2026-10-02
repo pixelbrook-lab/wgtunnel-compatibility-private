@@ -1,0 +1,33 @@
+-keep class rikka.shizuku.** { *; }
+-keep class rikka.rish.** { *; }
+-keep class moe.shizuku.** { *; }
+
+# Boot-classpath hidden APIs are supplied by Android, not bundled as fake stubs.
+-dontwarn android.app.ActivityThread
+-dontwarn android.app.ContentProviderHolder
+-dontwarn android.app.ContextImpl
+-dontwarn android.app.IActivityManager$Stub
+-dontwarn android.app.IActivityManager
+-dontwarn android.app.IApplicationThread
+-dontwarn android.app.IProcessObserver$Stub
+-dontwarn android.app.IProcessObserver
+-dontwarn android.app.IUidObserver$Stub
+-dontwarn android.app.IUidObserver
+-dontwarn android.app.ProfilerInfo
+-dontwarn android.content.IContentProvider
+-dontwarn android.content.pm.ILauncherApps
+-dontwarn android.content.pm.IPackageManager
+-dontwarn android.content.pm.ParceledListSlice
+-dontwarn android.content.pm.UserInfo
+-dontwarn android.ddm.DdmHandleAppName
+-dontwarn android.hardware.display.IDisplayManager
+-dontwarn android.os.IBatteryPropertiesRegistrar
+-dontwarn android.os.IDeviceIdleController
+-dontwarn android.os.IUserManager
+-dontwarn android.os.SELinux
+-dontwarn android.os.ServiceManager
+-dontwarn android.os.SystemProperties
+-dontwarn android.permission.IPermissionManager
+-dontwarn android.view.IWindowManager
+-dontwarn com.android.internal.app.IAppOpsService
+-keep class rikka.hidden.compat.** { *; }

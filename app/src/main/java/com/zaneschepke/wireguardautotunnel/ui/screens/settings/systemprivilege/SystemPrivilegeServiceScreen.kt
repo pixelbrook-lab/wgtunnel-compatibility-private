@@ -137,6 +137,12 @@ fun SystemPrivilegeServiceScreen(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        SurfaceRow(
+            leading = { Icon(Icons.Outlined.AdminPanelSettings, null) },
+            title = stringResource(R.string.embedded_title),
+            description = { DescriptionText(stringResource(R.string.embedded_menu_description)) },
+            onClick = { context.startActivity(Intent(context, com.zaneschepke.wireguardautotunnel.core.shizukuserver.ShizukuManagerActivity::class.java)) },
+        )
         GroupLabel(stringResource(R.string.system_privilege_status), Modifier.padding(horizontal = 16.dp))
         SurfaceRow(
             leading = { Icon(Icons.Outlined.AdminPanelSettings, null) },

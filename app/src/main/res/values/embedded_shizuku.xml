@@ -1,0 +1,28 @@
+<resources>
+    <string name="embedded_title">Embedded Shizuku server and app authorization</string>
+    <string name="embedded_menu_description">Start the shared server and manage Shizuku client apps</string>
+    <string name="embedded_description">Shizuku client apps can connect and request consent. First non-root setup requires wireless debugging pairing. Grants apply to UID and shared-UID apps share access. Stop external Shizuku before starting. Apps hardcoding the official manager may be incompatible.</string>
+    <string name="embedded_running">Embedded server is running</string>
+    <string name="embedded_stopped">Embedded server is stopped</string>
+    <string name="embedded_conflict">An external Shizuku server is active. Stop it before starting this server.</string>
+    <string name="embedded_start_failed">No embedded server Binder received. Inspect the server log and retry.</string>
+    <string name="embedded_start">Start embedded server</string>
+    <string name="embedded_stop">Stop embedded server</string>
+    <string name="embedded_refresh">Refresh apps</string>
+    <string name="embedded_prepare">Preparing root/wireless debugging. The embedded server starts after connection succeeds.</string>
+    <string name="embedded_request_title">Allow access to embedded Shizuku?</string>
+    <string name="embedded_request_text">%1$s
+%2$s
+UID: %3$d
+This grants access to this server’s ADB/root privileges. Allow only apps you trust.</string>
+    <string name="embedded_allow">Always allow</string>
+    <string name="embedded_once">Allow this session</string>
+    <string name="embedded_deny">Deny</string>
+    <string name="embedded_granted">Authorized</string>
+    <string name="embedded_denied">Denied</string>
+    <string name="embedded_not_requested">Not authorized; request access from the client app</string>
+    <string name="embedded_revoke">Revoke access and stop this app</string>
+    <string name="embedded_reset">Reset consent decision</string>
+    <string name="embedded_updated">Authorization state verified</string>
+    <string name="embedded_back">Back</string>
+</resources>
