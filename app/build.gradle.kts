@@ -98,7 +98,8 @@ configure<ApplicationExtension> {
         val languagesArray = buildLanguagesArray(languagesProvider.get())
         buildConfigField("String[]", "LANGUAGES", "new String[]{ $languagesArray }")
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = providers.gradleProperty("testRunner")
+            .getOrElse("androidx.test.runner.AndroidJUnitRunner")
         vectorDrawables { useSupportLibrary = true }
     }
 

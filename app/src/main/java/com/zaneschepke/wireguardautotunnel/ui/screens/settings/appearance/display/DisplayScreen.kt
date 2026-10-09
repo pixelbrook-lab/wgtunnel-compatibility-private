@@ -1,5 +1,7 @@
 package com.zaneschepke.wireguardautotunnel.ui.screens.settings.appearance.display
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.zaneschepke.wireguardautotunnel.R
 import com.zaneschepke.wireguardautotunnel.ui.common.button.SurfaceRow
@@ -28,7 +35,7 @@ fun DisplayScreen(sharedViewModel: SharedAppViewModel = koinActivityViewModel())
     Column(
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup(),
     ) {
         enumEntries<Theme>().forEach {
             val title =
@@ -42,6 +49,11 @@ fun DisplayScreen(sharedViewModel: SharedAppViewModel = koinActivityViewModel())
                 }
             SurfaceRow(
                 title = title,
+                selected = appState.theme == it,
+                modifier = Modifier.semantics {
+                    selected = appState.theme == it
+                    role = Role.RadioButton
+                },
                 trailing =
                     if (appState.theme == it) {
                         {

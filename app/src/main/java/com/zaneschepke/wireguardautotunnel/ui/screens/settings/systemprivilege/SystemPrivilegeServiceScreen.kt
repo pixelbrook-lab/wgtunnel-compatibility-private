@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Security
@@ -36,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -70,13 +73,13 @@ fun SystemPrivilegeServiceScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showCodeDialog by remember { mutableStateOf(false) }
     var showManualPairDialog by remember { mutableStateOf(false) }
-    var showMaintenance by remember { mutableStateOf(false) }
+    var showMaintenance by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
         if (state.setupPending) viewModel.requestOneTapAuthorization()
     }
-    LaunchedEffect(state.pairingAwaitingCode, state.pairingOverlayVisible) {
+    LaunchedEffect(state.pairingAwaitingCode, state.manualPairingSuggested, state.pairingOverlayVisible) {
         if (state.pairingAwaitingCode && state.manualPairingSuggested && !state.pairingOverlayVisible) {
             showCodeDialog = true
         }
@@ -176,6 +179,7 @@ fun SystemPrivilegeServiceScreen(
             leading = { Icon(Icons.Outlined.SettingsEthernet, null) },
             title = stringResource(R.string.ux_advanced),
             description = { DescriptionText(stringResource(R.string.system_privilege_more_desc)) },
+            trailing = { Icon(if (showMaintenance) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null) },
             onClick = { showMaintenance = !showMaintenance },
         )
         if (showMaintenance) {

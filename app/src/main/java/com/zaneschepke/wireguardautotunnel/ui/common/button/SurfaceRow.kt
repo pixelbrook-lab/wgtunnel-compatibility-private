@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.zaneschepke.wireguardautotunnel.ui.LocalIsAndroidTV
+
+internal val LocalPreferenceLabel = staticCompositionLocalOf<String?> { null }
 
 @Composable
 fun SurfaceRow(
@@ -55,7 +58,6 @@ fun SurfaceRow(
     var leadingPadding by remember { mutableStateOf(0.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val mainFocusRequester = remember { FocusRequester() }
-    val trailingFocusRequester = remember { FocusRequester() }
 
     Column(
         modifier =
@@ -78,7 +80,7 @@ fun SurfaceRow(
         ) {
             Row(
                 modifier =
-                    Modifier.onKeyEvent { event ->
+                    Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).onKeyEvent { event ->
                             if (onLongClick == null || isTv) {
                                 if (
                                     event.key == Key.DirectionCenter &&
@@ -92,11 +94,6 @@ fun SurfaceRow(
                             false
                         }
                         .focusRequester(mainFocusRequester)
-                        .focusProperties {
-                            if (onClick != null) {
-                                right = trailingFocusRequester
-                            }
-                        }
                         .run {
                             if (onClick != null) {
                                 combinedClickable(
@@ -145,13 +142,9 @@ fun SurfaceRow(
                     }
                 }
                 if (trailing != null) {
-                    trailing(
-                        Modifier.focusRequester(trailingFocusRequester).focusProperties {
-                            if (onClick != null) {
-                                left = mainFocusRequester
-                            }
-                        }
-                    )
+                    CompositionLocalProvider(LocalPreferenceLabel provides title.text) {
+                        trailing(Modifier)
+                    }
                 }
             }
         }
@@ -170,7 +163,7 @@ fun SurfaceRow(
     onClick: (() -> Unit)? = null,
     description: @Composable (() -> Unit)? = null,
     expandedContent: @Composable (() -> Unit)? = null,
-    onLongClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     selected: Boolean = false,
     leading: @Composable (() -> Unit)? = null,

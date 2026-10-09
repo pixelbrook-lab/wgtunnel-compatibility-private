@@ -49,4 +49,10 @@ interface GeneralSettingsDao {
 
     @Query("UPDATE general_settings SET restore_delay_ms = :delayMs WHERE id = 1")
     suspend fun updateRestoreDelayMs(delayMs: Long)
+
+    @Query("UPDATE general_settings SET shizuku_compatibility_enabled = :enabled WHERE id = 1")
+    suspend fun updateShizukuCompatibilityEnabled(enabled: Boolean)
+
+    @Query("UPDATE general_settings SET compatibility_mode_enabled = 1, shizuku_compatibility_enabled = 1 WHERE id = 1")
+    suspend fun enableCompatibilityPreparation()
 }

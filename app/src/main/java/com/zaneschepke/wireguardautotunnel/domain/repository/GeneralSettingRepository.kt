@@ -33,4 +33,8 @@ interface GeneralSettingRepository {
     suspend fun updateCompatibilityPackages(packages: String)
 
     suspend fun updateRestoreDelayMs(delayMs: Long)
+
+    suspend fun updateShizukuCompatibilityEnabled(enabled: Boolean)
+
+    suspend fun enableCompatibilityPreparation()
 }

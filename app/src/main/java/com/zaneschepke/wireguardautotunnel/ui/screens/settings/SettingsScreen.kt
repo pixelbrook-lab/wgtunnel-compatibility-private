@@ -95,7 +95,7 @@ fun SettingsScreen(
 
     var showBackupSheet by rememberSaveable { mutableStateOf(false) }
     var showEncryptionDialog by rememberSaveable { mutableStateOf(false) }
-    var isRestoreAction by remember { mutableStateOf(false) }
+    var isRestoreAction by rememberSaveable { mutableStateOf(false) }
 
     var showAppModeSheet by rememberSaveable { mutableStateOf(false) }
 

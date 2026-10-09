@@ -25,6 +25,7 @@ import com.zaneschepke.wireguardautotunnel.ui.LocalIsAndroidTV
 private val DarkColorScheme =
     darkColorScheme(
         primary = ThemeColors.Dark.primary,
+        onPrimary = Shark,
         surface = ThemeColors.Dark.surface,
         background = ThemeColors.Dark.background,
         secondary = ThemeColors.Dark.secondary,
@@ -37,6 +38,7 @@ private val DarkColorScheme =
 private val LightColorScheme =
     lightColorScheme(
         primary = ThemeColors.Light.primary,
+        onPrimary = OffWhite,
         surface = ThemeColors.Light.surface,
         background = ThemeColors.Light.background,
         secondary = ThemeColors.Light.secondary,

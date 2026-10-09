@@ -5,6 +5,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun ThemedSwitch(
@@ -13,10 +15,11 @@ fun ThemedSwitch(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val label = LocalPreferenceLabel.current
     Switch(
         checked,
         { onClick(it) },
-        modifier = modifier,
+        modifier = modifier.semantics { label?.let { contentDescription = it } },
         enabled = enabled,
         colors =
             SwitchDefaults.colors()

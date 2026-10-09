@@ -401,7 +401,7 @@
     <string name="balanced">平衡(3秒)</string>
     <string name="live">实时(1秒)</string>
     <string name="balance_saver">省电模式 (10秒)</string>
-    <string name="tunnel_scripting">Pre/Post script support</string>
+    <string name="tunnel_scripting">连接前后脚本</string>
     <string name="name_error_empty">隧道名称不能为空</string>
     <string name="more_options">更多选项</string>
     <string name="error_socks5_port_unavailable">SOCKS5 port %1$d is already in use.\nPlease choose a different port.</string>
@@ -431,8 +431,8 @@
     <string name="vpn_desc">全局标准 VPN 模式</string>
     <string name="stop_on_no_internet_desc">当设备没有网络连接时停止隧道连接</string>
     <string name="start_on_boot_desc">启动时自动启动自动隧道</string>
-    <string name="local_logging_desc">Local log storage with live viewer</string>
-    <string name="tunnel_globals_desc">Global configuration overrides for all tunnels</string>
+    <string name="local_logging_desc">保存本地日志并实时查看</string>
+    <string name="tunnel_globals_desc">统一覆盖所有隧道的配置</string>
     <string name="tunnel_configuration">隧道配置</string>
     <string name="amnezia_configuration">Amnezia 配置</string>
     <string name="screen_recording_protection_desc">阻止屏幕录制敏感数据</string>
@@ -478,8 +478,8 @@
     <string name="network_name_in_use">此网络名称或模式已被使用</string>
     <string name="log_export_success">日志导出成功</string>
     <string name="stored_logs_deleted">已成功删除存储日志</string>
-    <string name="seamless_recovery">Seamless tunnel recovery</string>
-    <string name="seamless_recovery_desc">从DDNS变化、网络开关和NAT问题恢复时保持保护</string>
+    <string name="seamless_recovery">隧道无缝恢复</string>
+    <string name="seamless_recovery_desc">在 DDNS 变化、网络切换或 NAT 异常后恢复连接并保持保护</string>
     <string name="now_in_template">Now in %1$s</string>
     <!-- Compatibility Mode Chinese translations -->
     <string name="hide_from_recents">从最近任务中隐藏</string>
@@ -608,4 +608,8 @@
     <string name="system_privilege_more_desc">手动配对、Root 启动、刷新、TCP 检测和恢复测试；默认折叠</string>
 
     <string name="system_privilege_system_access">系统与电池</string>
+    <string name="debug">调试</string>
+    <string name="debug_desc">查看应用状态和调试信息</string>
+    <string name="no_compatibility_apps">尚未选择应用</string>
+    <string name="select_compatibility_apps">选择应用</string>
 </resources>

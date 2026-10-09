@@ -15,6 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,7 +84,7 @@ fun CompatibilityModeScreen(settingsViewModel: SettingsViewModel = koinViewModel
         if (smart) {
             SurfaceRow(title = stringResource(R.string.ux_compat_setup), leading = { Icon(Icons.Outlined.Bolt, null) },
                 description = { DescriptionText(stringResource(R.string.ux_compat_setup_desc)) },
-                enabled = count > 0 && !privilege.permissionBusy && !privilege.authorizationInProgress,
+                enabled = count > 0 && !privilege.permissionBusy && !privilege.authorizationInProgress && !privilege.pairingInProgress,
                 onClick = {
                     settingsViewModel.enableCompatibilityPreparation()
                     privilegeViewModel.queueCompatibilitySetup()
@@ -95,6 +99,6 @@ fun CompatibilityModeScreen(settingsViewModel: SettingsViewModel = koinViewModel
 
 @Composable
 private fun HandlingModeRow(selected: Boolean, title: String, description: String, onClick: () -> Unit) {
-    SurfaceRow(title = title, leading = { RadioButton(selected, onClick = null) },
+    SurfaceRow(title = title, selected = selected, modifier = Modifier.semantics { this.selected = selected; role = Role.RadioButton }, leading = { RadioButton(selected, onClick = null) },
         description = { DescriptionText(description) }, onClick = onClick)
 }

@@ -12,6 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zaneschepke.wireguardautotunnel.domain.repository.GeneralSettingRepository
+import com.zaneschepke.wireguardautotunnel.domain.model.GeneralSettings
+import com.zaneschepke.wireguardautotunnel.ui.theme.WireguardAutoTunnelTheme
 import com.zaneschepke.wireguardautotunnel.R
 import com.zaneschepke.wireguardautotunnel.core.compatibility.SystemPrivilegeServiceManager
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +26,7 @@ import rikka.shizuku.Shizuku
 
 class ShizukuManagerActivity : ComponentActivity() {
     private val privilege: SystemPrivilegeServiceManager by inject()
+    private val settingsRepository: GeneralSettingRepository by inject()
     private var own by mutableStateOf(false)
     private var message by mutableStateOf("")
     private var apps by mutableStateOf<List<ClientApp>>(emptyList())
@@ -32,8 +37,10 @@ class ShizukuManagerActivity : ComponentActivity() {
     private data class ClientApp(val uid: Int, val pkg: String, val label: String, val flags: Int)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        actionBar?.hide()
         setContent {
-            MaterialTheme {
+            val settings by settingsRepository.flow.collectAsStateWithLifecycle(initialValue = GeneralSettings())
+            WireguardAutoTunnelTheme(theme = settings.theme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(modifier = Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item { Text(getString(R.string.embedded_title), style = MaterialTheme.typography.headlineSmall) }

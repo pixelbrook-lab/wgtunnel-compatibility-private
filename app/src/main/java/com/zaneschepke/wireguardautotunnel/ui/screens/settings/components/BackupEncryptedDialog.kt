@@ -9,6 +9,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,7 +27,7 @@ fun BackupEncryptionDialog(
     onConfirm: (encrypt: Boolean, password: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var encrypt by remember { mutableStateOf(false) }
+    var encrypt by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPasswordError by remember { mutableStateOf(false) }

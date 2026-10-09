@@ -130,15 +130,15 @@ class SettingsViewModel(
     }
 
     fun setHideFromRecents(enabled: Boolean) = intent {
-        settingsRepository.upsert(state.settings.copy(hideFromRecents = enabled))
+        settingsRepository.updateHideFromRecents(enabled)
     }
 
     fun setCompatibilityModeEnabled(enabled: Boolean) = intent {
-        settingsRepository.upsert(state.settings.copy(compatibilityModeEnabled = enabled))
+        settingsRepository.updateCompatibilityModeEnabled(enabled)
     }
 
     fun setCompatibilityPackages(packages: String) = intent {
-        settingsRepository.upsert(state.settings.copy(compatibilityPackages = packages))
+        settingsRepository.updateCompatibilityPackages(packages)
     }
 
     fun setCompatibilityHandlingMode(mode: CompatibilityHandlingMode) = intent {
@@ -146,11 +146,11 @@ class SettingsViewModel(
     }
 
     fun setRestoreDelayMs(delayMs: Long) = intent {
-        settingsRepository.upsert(state.settings.copy(restoreDelayMs = delayMs))
+        settingsRepository.updateRestoreDelayMs(delayMs)
     }
 
     fun enableCompatibilityPreparation() = intent {
-        settingsRepository.upsert(state.settings.copy(compatibilityModeEnabled = true, shizukuCompatibilityEnabled = true))
+        settingsRepository.enableCompatibilityPreparation()
     }
 
     fun connectShizuku() {
@@ -166,7 +166,7 @@ class SettingsViewModel(
         // early return created a circular state for Shizuku: UserService monitoring only starts
         // after this flag is enabled, while the flag could only be enabled after monitoring was
         // already ready.
-        settingsRepository.upsert(state.settings.copy(shizukuCompatibilityEnabled = enabled))
+        settingsRepository.updateShizukuCompatibilityEnabled(enabled)
         if (enabled && !shizukuCompatibilityManager.state.value.ready) {
             shizukuCompatibilityManager.requestConnection()
         }

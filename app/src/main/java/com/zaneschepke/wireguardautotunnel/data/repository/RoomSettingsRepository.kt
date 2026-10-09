@@ -65,4 +65,12 @@ class RoomSettingsRepository(private val settingsDao: GeneralSettingsDao) :
     override suspend fun updateRestoreDelayMs(delayMs: Long) {
         settingsDao.updateRestoreDelayMs(delayMs)
     }
+
+    override suspend fun updateShizukuCompatibilityEnabled(enabled: Boolean) {
+        settingsDao.updateShizukuCompatibilityEnabled(enabled)
+    }
+
+    override suspend fun enableCompatibilityPreparation() {
+        settingsDao.enableCompatibilityPreparation()
+    }
 }
