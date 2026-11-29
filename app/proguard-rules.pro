@@ -1,0 +1,5 @@
+-dontwarn javax.lang.model.**
+-keep class com.zaneschepke.wireguardautotunnel.xposed.** { *; }
+-keep class com.zaneschepke.wireguardautotunnel.core.compat.** { *; }
+-keep class io.github.libxposed.** { *; }
+-dontwarn io.github.libxposed.**
