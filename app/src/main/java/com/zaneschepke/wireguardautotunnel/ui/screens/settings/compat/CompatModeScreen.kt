@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Visibility
@@ -217,6 +218,59 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
         }
         item {
             GroupLabel(
+                stringResource(R.string.compat_kernel_stealth_group),
+                Modifier.padding(horizontal = 16.dp),
+            )
+            val kernelReady = caps.rootAvailable && caps.kernelWireGuardAvailable
+            val kernelHelp =
+                when {
+                    !caps.rootAvailable -> R.string.compat_kernel_stealth_need_root
+                    !caps.kernelWireGuardAvailable -> R.string.compat_kernel_stealth_unsupported
+                    !settings.enabled || !settings.kernelStealthTunnelEnabled ->
+                        R.string.compat_kernel_stealth_off_help
+                    settings.detectionMode == CompatDetectionMode.SHIZUKU_ONLY ||
+                        settings.detectionMode == CompatDetectionMode.ACCESSIBILITY_ONLY ->
+                        R.string.compat_kernel_stealth_mode_disabled
+                    else -> R.string.compat_kernel_stealth_active_help
+                }
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.Security, null) },
+                title =
+                    if (kernelReady) {
+                        stringResource(
+                            R.string.compat_kernel_stealth_ready_title,
+                            settings.kernelInterfaceName,
+                        )
+                    } else {
+                        stringResource(R.string.compat_kernel_stealth_unavailable_title)
+                    },
+                description = { DescriptionText(stringResource(kernelHelp)) },
+                onClick = { viewModel.refresh() },
+            )
+            CompatSwitch(
+                stringResource(R.string.compat_kernel_stealth_enable),
+                settings.kernelStealthTunnelEnabled,
+                Icons.Outlined.Security,
+            ) {
+                viewModel.update { current -> current.copy(kernelStealthTunnelEnabled = it) }
+            }
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.Settings, null) },
+                title = stringResource(R.string.compat_kernel_interface_name),
+                description = {
+                    DescriptionText(
+                        stringResource(
+                            R.string.compat_kernel_interface_detail,
+                            settings.kernelInterfaceName,
+                        ),
+                    )
+                },
+                enabled = settings.kernelStealthTunnelEnabled,
+                onClick = { sheet = "kernel_iface" },
+            )
+        }
+        item {
+            GroupLabel(
                 stringResource(R.string.compat_continuous),
                 Modifier.padding(horizontal = 16.dp),
             )
@@ -366,6 +420,16 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
             ) {
                 sheet = null
             }
+        "kernel_iface" ->
+            CompatOptions(
+                stringResource(R.string.compat_kernel_interface_name),
+                CompatSettings.kernelInterfacePresets,
+                settings.kernelInterfaceName,
+                { it },
+                { viewModel.update { current -> current.copy(kernelInterfaceName = it) } },
+            ) {
+                sheet = null
+            }
         "rule" ->
             rulePackage?.let { pkg ->
                 val rule = settings.appRules[pkg] ?: return@let
@@ -393,7 +457,8 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
                         )
                 }
                 val continuous =
-                    plan.effectiveAppModes[pkg] == EffectiveAppMode.XPOSED_CONTINUOUS_COMPAT ||
+                    plan.effectiveAppModes[pkg] == EffectiveAppMode.KERNEL_STEALTH_BYPASS ||
+                        plan.effectiveAppModes[pkg] == EffectiveAppMode.XPOSED_CONTINUOUS_COMPAT ||
                         plan.effectiveAppModes[pkg] == EffectiveAppMode.SPLIT_ONLY_CONTINUOUS
                 if (!continuous) {
                     for (guard in PauseBackgroundGuard.entries) {
@@ -529,6 +594,7 @@ private fun MonitorTier.label(): Int =
 
 private fun EffectiveAppMode.label(): Int =
     when (this) {
+        EffectiveAppMode.KERNEL_STEALTH_BYPASS -> R.string.compat_effective_kernel_stealth
         EffectiveAppMode.XPOSED_CONTINUOUS_COMPAT -> R.string.compat_effective_continuous
         EffectiveAppMode.SPLIT_ONLY_CONTINUOUS -> R.string.compat_effective_split_only
         EffectiveAppMode.PAUSE_FALLBACK_PENDING_SCOPE -> R.string.compat_effective_pending

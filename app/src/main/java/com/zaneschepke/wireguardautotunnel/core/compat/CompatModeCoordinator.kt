@@ -97,7 +97,7 @@ class CompatModeCoordinator(
                 ) { settings, capabilities, xposed, mode, screen ->
                     val caps = capabilities.copy(xposedStatus = xposed)
                     val plan = CompatRoutingResolver.resolve(settings, caps, mode)
-                    monitors.configure(plan, settings.detectionMode, screen)
+                    monitors.configure(plan, settings.detectionMode, screen, settings.enabled)
                     CompatRuntimeState(settings, caps, mode, plan)
                 }
                 .collect { next ->
@@ -130,7 +130,13 @@ class CompatModeCoordinator(
         }
         scope.launch {
             _state
-                .map { it.plan.dynamicExcludedPackages }
+                .map {
+                    Triple(
+                        it.plan.dynamicExcludedPackages,
+                        it.settings.permitsKernelStealth,
+                        it.settings.kernelInterfaceName,
+                    )
+                }
                 .distinctUntilChanged()
                 .debounce(1500.milliseconds)
                 .collect { tunnels.reapplyCompatSplitIfNeeded() }
@@ -230,6 +236,7 @@ class CompatModeCoordinator(
                                     updatedPlan,
                                     current.settings.detectionMode,
                                     awake.value,
+                                    current.settings.enabled,
                                 )
                                 _state.update {
                                     it.copy(capabilities = updatedCaps, plan = updatedPlan)

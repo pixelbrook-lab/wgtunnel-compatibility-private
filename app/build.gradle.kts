@@ -94,6 +94,7 @@ configure<ApplicationExtension> {
     }
 
     buildTypes {
+        packaging.jniLibs.useLegacyPackaging = true
         packaging.jniLibs.keepDebugSymbols.addAll(
             listOf("libwg-go.so", "libwg-quick.so", "libwg.so"),
         )

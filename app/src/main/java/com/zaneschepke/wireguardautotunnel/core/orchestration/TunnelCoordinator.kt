@@ -9,7 +9,10 @@ import com.zaneschepke.wireguardautotunnel.BuildConfig
 import com.zaneschepke.wireguardautotunnel.R
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatModeRepository
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatRoutingResolver
+import com.zaneschepke.wireguardautotunnel.core.compat.CompatSettings
+import com.zaneschepke.wireguardautotunnel.core.compat.permitsKernelStealth
 import com.zaneschepke.wireguardautotunnel.core.event.TunnelErrorEvent
+import com.zaneschepke.wireguardautotunnel.core.tunnel.HybridTunnelProvider
 import com.zaneschepke.wireguardautotunnel.core.tunnel.StrictSplitDefaults
 import com.zaneschepke.wireguardautotunnel.core.tunnel.TunnelProvider
 import com.zaneschepke.wireguardautotunnel.data.repository.RoomDnsSettingsRepository
@@ -81,6 +84,8 @@ class TunnelCoordinator(
         private set
 
     private var appliedCompatExclusions = emptySet<String>()
+    private var appliedKernelStealth = false
+    private var appliedKernelInterface = CompatSettings.DEFAULT_KERNEL_INTERFACE_NAME
 
     private fun markUserOverride() {
         userActionRevision++
@@ -307,8 +312,8 @@ class TunnelCoordinator(
                 ConfigReconciler.reconcileConfig(config, globalConfig, policy)
             } else config
 
-        val compatExclusions =
-            CompatRoutingResolver.exclusions(compatRepository.current(), settings.tunnelMode)
+        val compatSettings = compatRepository.current()
+        val compatExclusions = CompatRoutingResolver.exclusions(compatSettings, settings.tunnelMode)
         val runConfig =
             if (compatExclusions.isEmpty()) reconciledConfig
             else {
@@ -336,13 +341,16 @@ class TunnelCoordinator(
         val backendMode =
             when (settings.tunnelMode) {
                 TunnelMode.VPN -> {
-
-                    if (!serviceManager.hasVpnPermission()) {
+                    val vpnMode = BackendMode.Vpn(runConfig)
+                    val useKernelStealth =
+                        tunnelProvider is HybridTunnelProvider &&
+                            tunnelProvider.shouldUseKernelStealth(vpnMode, outerConfig)
+                    if (!useKernelStealth && !serviceManager.hasVpnPermission()) {
                         _errors.emit(TunnelErrorEvent.VpnPermissionDenied(tunnelConfig.id))
                         return
                     }
 
-                    BackendMode.Vpn(runConfig)
+                    vpnMode
                 }
 
                 TunnelMode.PROXY -> {
@@ -374,6 +382,8 @@ class TunnelCoordinator(
             )
             .onSuccess {
                 appliedCompatExclusions = compatExclusions
+                appliedKernelStealth = compatSettings.permitsKernelStealth
+                appliedKernelInterface = compatSettings.kernelInterfaceName
                 _actions.emit(
                     TunnelActionEvent.Started(tunnelId = tunnelConfig.id, source = source),
                 )
@@ -434,8 +444,15 @@ class TunnelCoordinator(
             return@withLock
         val mode = getSnapshot().general.tunnelMode
         if (mode != TunnelMode.VPN) return@withLock
-        val excluded = CompatRoutingResolver.exclusions(compatRepository.current(), mode)
-        if (excluded == appliedCompatExclusions) return@withLock
+        val compat = compatRepository.current()
+        val excluded = CompatRoutingResolver.exclusions(compat, mode)
+        val kernelStealth = compat.permitsKernelStealth
+        val kernelIface = compat.kernelInterfaceName
+        val unchanged =
+            excluded == appliedCompatExclusions &&
+                kernelStealth == appliedKernelStealth &&
+                (!kernelStealth || kernelIface == appliedKernelInterface)
+        if (unchanged) return@withLock
         val configs =
             backendStatus.value.activeTunnels.keys.mapNotNull { tunnelRepository.getById(it) }
         if (configs.isEmpty()) return@withLock

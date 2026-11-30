@@ -195,6 +195,15 @@
                 android:value="Detect foreground compatibility apps and restore paused VPN tunnels reliably while the VPN service is stopped." />
         </service>
         <service
+            android:name=".core.compat.KernelTunnelForegroundService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Maintain kernel-mode stealth WireGuard tunnel statistics and persistent status notification without creating a VpnService interface." />
+        </service>
+        <service
             android:name=".core.compat.CompatAccessibilityService"
             android:exported="true"
             android:label="@string/compat_accessibility"

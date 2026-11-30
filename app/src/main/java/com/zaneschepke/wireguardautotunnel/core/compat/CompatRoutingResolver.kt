@@ -31,6 +31,7 @@ enum class MonitorTier {
 }
 
 enum class EffectiveAppMode {
+    KERNEL_STEALTH_BYPASS,
     XPOSED_CONTINUOUS_COMPAT,
     SPLIT_ONLY_CONTINUOUS,
     PAUSE_FALLBACK_PENDING_SCOPE,
@@ -52,6 +53,8 @@ data class CompatSettings(
     val xposedCompatEnabled: Boolean = true,
     val xposedExcludeProxyProps: Boolean = true,
     val excludeCompatAppsFromTunnel: Boolean = true,
+    val kernelStealthTunnelEnabled: Boolean = false,
+    val kernelInterfaceName: String = DEFAULT_KERNEL_INTERFACE_NAME,
     val appRules: Map<String, CompatAppRule> = emptyMap(),
 ) {
     internal fun preferContinuousForAll(): CompatSettings =
@@ -63,6 +66,8 @@ data class CompatSettings(
         )
 
     companion object {
+        const val DEFAULT_KERNEL_INTERFACE_NAME = "rmnet_data9"
+        val kernelInterfacePresets = listOf("rmnet_data9", "rmnet_data10", "ccmni9", "wlan1", "wg0")
         val resumeDelays = listOf(0, 1, 3, 5, 10, 15, 30)
     }
 }
@@ -86,6 +91,7 @@ data class CompatCapabilities(
     val shizukuAvailable: Boolean = false,
     val accessibilityConnected: Boolean = false,
     val xposedStatus: XposedCompatStatus = XposedCompatStatus(),
+    val kernelWireGuardAvailable: Boolean = false,
 )
 
 data class CompatRoutingPlan(
@@ -93,12 +99,19 @@ data class CompatRoutingPlan(
     val activeMonitorTier: MonitorTier = MonitorTier.NONE,
     val activePauseApps: Map<String, PauseBackgroundGuard> = emptyMap(),
     val dynamicExcludedPackages: Set<String> = emptySet(),
+    val kernelStealthActive: Boolean = false,
 )
 
 internal val CompatSettings.permitsXposed: Boolean
     get() =
         enabled &&
             xposedCompatEnabled &&
+            detectionMode in setOf(CompatDetectionMode.AUTO_TIERED, CompatDetectionMode.ROOT_ONLY)
+
+internal val CompatSettings.permitsKernelStealth: Boolean
+    get() =
+        enabled &&
+            kernelStealthTunnelEnabled &&
             detectionMode in setOf(CompatDetectionMode.AUTO_TIERED, CompatDetectionMode.ROOT_ONLY)
 
 object CompatRoutingResolver {
@@ -108,11 +121,17 @@ object CompatRoutingResolver {
         tunnelMode: TunnelMode,
     ): CompatRoutingPlan {
         if (!settings.enabled || tunnelMode == TunnelMode.PROXY) return CompatRoutingPlan()
+        val kernelStealthReady =
+            tunnelMode == TunnelMode.VPN &&
+                settings.permitsKernelStealth &&
+                capabilities.rootAvailable &&
+                capabilities.kernelWireGuardAvailable
         val xposedReady = settings.permitsXposed && capabilities.xposedStatus.isActive
         val modes =
             settings.appRules.mapValues { (pkg, rule) ->
                 when {
                     rule.policy == CompatAppPolicy.FORCE_PAUSE -> EffectiveAppMode.PAUSE_FORCED
+                    kernelStealthReady -> EffectiveAppMode.KERNEL_STEALTH_BYPASS
                     rule.policy == CompatAppPolicy.SPLIT_ONLY ->
                         EffectiveAppMode.SPLIT_ONLY_CONTINUOUS
                     !xposedReady -> EffectiveAppMode.PAUSE_DEGRADED
@@ -124,7 +143,8 @@ object CompatRoutingResolver {
         val pausePackages =
             modes
                 .filterValues {
-                    it != EffectiveAppMode.XPOSED_CONTINUOUS_COMPAT &&
+                    it != EffectiveAppMode.KERNEL_STEALTH_BYPASS &&
+                        it != EffectiveAppMode.XPOSED_CONTINUOUS_COMPAT &&
                         it != EffectiveAppMode.SPLIT_ONLY_CONTINUOUS
                 }
                 .keys
@@ -159,13 +179,17 @@ object CompatRoutingResolver {
                     } else PauseBackgroundGuard.NONE
                 },
             dynamicExcludedPackages = exclusions(settings, tunnelMode),
+            kernelStealthActive = kernelStealthReady,
         )
     }
 
     fun exclusions(settings: CompatSettings, tunnelMode: TunnelMode): Set<String> =
         if (!settings.enabled || tunnelMode != TunnelMode.VPN) emptySet()
-        else if (settings.excludeCompatAppsFromTunnel) settings.appRules.keys
-        else settings.appRules.filterValues { it.policy == CompatAppPolicy.SPLIT_ONLY }.keys
+        else if (settings.excludeCompatAppsFromTunnel || settings.permitsKernelStealth) {
+            settings.appRules.keys
+        } else {
+            settings.appRules.filterValues { it.policy == CompatAppPolicy.SPLIT_ONLY }.keys
+        }
 
     fun mergeSplit(
         included: Set<String>,

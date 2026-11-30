@@ -20,7 +20,7 @@ import org.koin.dsl.module
 
 val coordinatorModule = module {
     singleOf(::CompatModeRepository)
-    singleOf(::CompatMonitorOrchestrator)
+    single { CompatMonitorOrchestrator(get()) }
     single { XposedCompatBridge(androidContext().packageName) }
     singleOf(::CompatModeCoordinator)
     singleOf(::FileExportCoordinator)

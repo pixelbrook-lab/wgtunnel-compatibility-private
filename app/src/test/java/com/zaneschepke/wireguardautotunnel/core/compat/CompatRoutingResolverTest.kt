@@ -98,6 +98,54 @@ class CompatRoutingResolverTest {
     }
 
     @Test
+    fun kernelStealthBypassesAppsWithoutXposedWhileRespectingForcePause() {
+        val forcedPkg = "test.forced"
+        val kernelSettings =
+            settings.copy(
+                kernelStealthTunnelEnabled = true,
+                excludeCompatAppsFromTunnel = false,
+                appRules =
+                    mapOf(
+                        pkg to CompatAppRule(CompatAppPolicy.AUTO_ISOLATE),
+                        forcedPkg to CompatAppRule(CompatAppPolicy.FORCE_PAUSE),
+                    ),
+            )
+        val plan =
+            resolve(
+                CompatCapabilities(
+                    rootAvailable = true,
+                    kernelWireGuardAvailable = true,
+                    xposedStatus = XposedCompatStatus(isActive = false),
+                ),
+                kernelSettings,
+            )
+        assertTrue(plan.kernelStealthActive)
+        assertEquals(EffectiveAppMode.KERNEL_STEALTH_BYPASS, plan.effectiveAppModes[pkg])
+        assertEquals(EffectiveAppMode.PAUSE_FORCED, plan.effectiveAppModes[forcedPkg])
+        assertEquals(setOf(forcedPkg), plan.activePauseApps.keys)
+        assertEquals(MonitorTier.ROOT, plan.activeMonitorTier)
+        assertEquals(setOf(pkg, forcedPkg), plan.dynamicExcludedPackages)
+    }
+
+    @Test
+    fun kernelStealthNeedsNoMonitorWhenAllAppsAreContinuous() {
+        val kernelSettings = settings.copy(kernelStealthTunnelEnabled = true)
+        val plan =
+            resolve(
+                CompatCapabilities(
+                    rootAvailable = true,
+                    kernelWireGuardAvailable = true,
+                    xposedStatus = XposedCompatStatus(isActive = false),
+                ),
+                kernelSettings,
+            )
+        assertTrue(plan.kernelStealthActive)
+        assertEquals(EffectiveAppMode.KERNEL_STEALTH_BYPASS, plan.effectiveAppModes[pkg])
+        assertEquals(MonitorTier.NONE, plan.activeMonitorTier)
+        assertTrue(plan.activePauseApps.isEmpty())
+    }
+
+    @Test
     fun automaticDetectionFallsBackInPermissionOrder() {
         val root = CompatCapabilities(true, true, true)
         val shizuku = root.copy(rootAvailable = false)

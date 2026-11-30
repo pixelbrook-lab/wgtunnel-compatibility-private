@@ -9,9 +9,11 @@ import com.wgtunnel.backend.system.NetworkSnapshot
 import com.zaneschepke.networkmonitor.AndroidNetworkMonitor
 import com.zaneschepke.networkmonitor.NetworkMonitor
 import com.zaneschepke.networkmonitor.StableNetworkEngine
+import com.zaneschepke.wireguardautotunnel.core.compat.KernelTunnelManager
 import com.zaneschepke.wireguardautotunnel.core.event.TunnelEventDispatcher
 import com.zaneschepke.wireguardautotunnel.core.lock.AppLockManager
 import com.zaneschepke.wireguardautotunnel.core.tunnel.AppProvider
+import com.zaneschepke.wireguardautotunnel.core.tunnel.HybridTunnelProvider
 import com.zaneschepke.wireguardautotunnel.core.tunnel.StrictSplitDefaults
 import com.zaneschepke.wireguardautotunnel.core.tunnel.TunnelBackendProvider
 import com.zaneschepke.wireguardautotunnel.core.tunnel.TunnelOriginHolder
@@ -118,11 +120,32 @@ val tunnelBackendProviderModule = module {
         TunnelBackend(scope, get(), networkMonitor)
     }
 
+    single {
+        KernelTunnelManager(
+            context = androidContext(),
+            applicationScope = get(named(Scope.APPLICATION)),
+            networkMonitor = get(),
+            serviceManager = get(),
+            compatRepository = get(),
+            appVisibilityObserver = get(),
+            monitoringSettingsRepository = get(),
+            generalSettingRepository = get(),
+        )
+    }
+
     single<TunnelProvider> {
-        TunnelBackendProvider(
-            get<Backend>(),
-            get(named(Scope.APPLICATION)),
-            get(named(Dispatcher.IO)),
+        val delegate =
+            TunnelBackendProvider(
+                get<Backend>(),
+                get(named(Scope.APPLICATION)),
+                get(named(Dispatcher.IO)),
+            )
+        HybridTunnelProvider(
+            delegate = delegate,
+            kernelManager = get(),
+            compatRepository = get(),
+            applicationScope = get(named(Scope.APPLICATION)),
+            ioDispatcher = get(named(Dispatcher.IO)),
         )
     }
 }

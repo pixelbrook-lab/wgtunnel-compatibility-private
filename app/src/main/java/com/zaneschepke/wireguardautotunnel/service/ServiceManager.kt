@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatForegroundService
+import com.zaneschepke.wireguardautotunnel.core.compat.KernelTunnelForegroundService
 import com.zaneschepke.wireguardautotunnel.service.autotunnel.AutoTunnelService
 import com.zaneschepke.wireguardautotunnel.util.permission.NotificationPermissionHelper
 
@@ -23,6 +24,14 @@ class ServiceManager(private val context: Context) {
 
     fun stopCompatForegroundService() {
         context.stopService(Intent(context, CompatForegroundService::class.java))
+    }
+
+    fun startKernelTunnelForegroundService() {
+        context.startForegroundService(Intent(context, KernelTunnelForegroundService::class.java))
+    }
+
+    fun stopKernelTunnelForegroundService() {
+        context.stopService(Intent(context, KernelTunnelForegroundService::class.java))
     }
 
     fun hasVpnPermission(): Boolean {

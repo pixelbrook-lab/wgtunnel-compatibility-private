@@ -866,4 +866,16 @@
     <string name="compat_xposed_mode_disabled">Select Automatic or Root only to allow continuous compatibility.</string>
     <string name="compat_xposed_scope_help">Scope shows which apps the framework has approved. After enabling a rule, close and reopen the target app to apply it.</string>
     <string name="compat_monitor_notification">Monitoring compatible apps to pause and restore VPN automatically.</string>
+    <string name="compat_kernel_stealth_group">Kernel stealth tunnel (no tun0)</string>
+    <string name="compat_kernel_stealth_enable">Use kernel WireGuard stealth tunnel</string>
+    <string name="compat_kernel_stealth_ready_title">Kernel WireGuard ready · %1$s</string>
+    <string name="compat_kernel_stealth_unavailable_title">Kernel WireGuard unavailable</string>
+    <string name="compat_kernel_stealth_need_root">Grant Root access to run standard WireGuard tunnels natively in the kernel without creating VpnService or tun0.</string>
+    <string name="compat_kernel_stealth_unsupported">This device kernel does not expose /sys/module/wireguard or lacks bundled libwg.so.</string>
+    <string name="compat_kernel_stealth_off_help">Runs standard WireGuard directly in the Linux kernel using a disguised interface name, avoiding VpnService/tun0 checks without Xposed injection.</string>
+    <string name="compat_kernel_stealth_mode_disabled">Select Automatic or Root only to allow kernel stealth tunnels.</string>
+    <string name="compat_kernel_stealth_active_help">Active for standard single-hop WireGuard tunnels. No VpnService or tun0 interface is created; AmneziaWG or multi-hop tunnels automatically fall back to VpnService.</string>
+    <string name="compat_kernel_interface_name">Disguised interface name</string>
+    <string name="compat_kernel_interface_detail">Current: %1$s (avoids tun0 detection; switches automatically if busy)</string>
+    <string name="compat_effective_kernel_stealth">Kernel stealth · no tun0 direct</string>
 </resources>

@@ -31,12 +31,15 @@ import rikka.shizuku.Shizuku
 import timber.log.Timber
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CompatMonitorOrchestrator {
+class CompatMonitorOrchestrator(
+    private val kernelTunnelManager: KernelTunnelManager? = null,
+) {
     private val root = RootForegroundMonitor()
     private val shizuku = ShizukuForegroundMonitor()
     private val plan = MutableStateFlow(CompatRoutingPlan())
     private val requestedMode = MutableStateFlow(CompatDetectionMode.AUTO_TIERED)
     private val awake = MutableStateFlow(false)
+    private val probeRequested = MutableStateFlow(false)
     private val calibrations = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val probes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val permissions = MutableStateFlow(CompatCapabilities())
@@ -47,8 +50,10 @@ class CompatMonitorOrchestrator {
 
     internal fun bind(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
-            combine(plan, requestedMode, awake) { current, mode, screen ->
-                    mode.takeIf { screen && current.activeMonitorTier != MonitorTier.NONE }
+            combine(plan, requestedMode, awake, probeRequested) { current, mode, screen, enabled ->
+                    mode.takeIf {
+                        screen && (enabled || current.activeMonitorTier != MonitorTier.NONE)
+                    }
                 }
                 .distinctUntilChanged()
                 .collectLatest { mode ->
@@ -56,14 +61,16 @@ class CompatMonitorOrchestrator {
                     val recoverHigherTier =
                         plan
                             .map {
-                                when (mode) {
-                                    CompatDetectionMode.AUTO_TIERED,
-                                    CompatDetectionMode.ROOT_ONLY ->
-                                        it.activeMonitorTier != MonitorTier.ROOT
-                                    CompatDetectionMode.SHIZUKU_ONLY ->
-                                        it.activeMonitorTier != MonitorTier.SHIZUKU
-                                    CompatDetectionMode.ACCESSIBILITY_ONLY -> false
-                                }
+                                if (it.activeMonitorTier == MonitorTier.NONE) false
+                                else
+                                    when (mode) {
+                                        CompatDetectionMode.AUTO_TIERED,
+                                        CompatDetectionMode.ROOT_ONLY ->
+                                            it.activeMonitorTier != MonitorTier.ROOT
+                                        CompatDetectionMode.SHIZUKU_ONLY ->
+                                            it.activeMonitorTier != MonitorTier.SHIZUKU
+                                        CompatDetectionMode.ACCESSIBILITY_ONLY -> false
+                                    }
                             }
                             .distinctUntilChanged()
                             .flatMapLatest { needsProbe ->
@@ -76,15 +83,28 @@ class CompatMonitorOrchestrator {
                                         }
                                     }
                             }
-                    merge(probes, recoverHigherTier).onStart { emit(Unit) }.collect { probe(mode) }
+                    val alreadySatisfiedIdle =
+                        plan.value.activeMonitorTier == MonitorTier.NONE &&
+                            permissions.value.rootAvailable &&
+                            permissions.value.kernelWireGuardAvailable
+                    val trigger =
+                        if (alreadySatisfiedIdle) merge(probes, recoverHigherTier)
+                        else merge(probes, recoverHigherTier).onStart { emit(Unit) }
+                    trigger.collect { probe(mode) }
                 }
         }
         scope.launch(Dispatchers.IO) { shizukuChanges().collect { refresh() } }
     }
 
-    internal fun configure(current: CompatRoutingPlan, mode: CompatDetectionMode, screen: Boolean) {
+    internal fun configure(
+        current: CompatRoutingPlan,
+        mode: CompatDetectionMode,
+        screen: Boolean,
+        probeCapabilities: Boolean = false,
+    ) {
         requestedMode.value = mode
         awake.value = screen
+        probeRequested.value = probeCapabilities
         plan.value = current
     }
 
@@ -107,7 +127,10 @@ class CompatMonitorOrchestrator {
             Timber.w(failure, "Root authorization unavailable")
         }
         val available = root.available()
-        permissions.update { it.copy(rootAvailable = available) }
+        val kernelReady = available && (kernelTunnelManager?.probeKernelSupport() == true)
+        permissions.update {
+            it.copy(rootAvailable = available, kernelWireGuardAvailable = kernelReady)
+        }
         refresh()
     }
 
@@ -138,7 +161,13 @@ class CompatMonitorOrchestrator {
         val shizukuAvailable =
             mode in setOf(CompatDetectionMode.AUTO_TIERED, CompatDetectionMode.SHIZUKU_ONLY) &&
                 shizuku.available()
-        permissions.value = CompatCapabilities(rootAvailable, shizukuAvailable)
+        val kernelReady = rootAvailable && (kernelTunnelManager?.probeKernelSupport() == true)
+        permissions.value =
+            CompatCapabilities(
+                rootAvailable = rootAvailable,
+                shizukuAvailable = shizukuAvailable,
+                kernelWireGuardAvailable = kernelReady,
+            )
     }
 
     internal fun shell(tier: MonitorTier): ForegroundAppMonitor? =
