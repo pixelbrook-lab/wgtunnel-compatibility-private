@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KernelTunnelPlanBuilderTest {
+    private val resources = KernelTunnelResources("rmnet_data9", "1234567890abcdef")
     private val samplePeer =
         PeerSection(
             publicKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -68,32 +69,35 @@ class KernelTunnelPlanBuilderTest {
     fun allowlistSetupScriptConfiguresMarkSnatDnsAndIpv6LeakGuard() {
         val plan =
             KernelTunnelPlanBuilder.buildRoutePlan(
-                interfaceName = "rmnet_data9",
-                config = sampleConfig,
+                resources = resources,
+                config =
+                    sampleConfig.copy(
+                        `interface` =
+                            sampleConfig.`interface`.copy(
+                                includedApplications = listOf("org.example"),
+                            ),
+                    ),
                 includedUids = listOf(10100, 10101, 10300),
                 excludedUids = emptyList(),
             )
         val script = KernelTunnelPlanBuilder.buildSetupScript(plan)
         assertTrue(script.contains("ip -4 addr add 10.66.66.2/32 dev rmnet_data9"))
-        assertTrue(script.contains("ip -4 route replace default dev rmnet_data9 table 51820"))
+        val table = resources.routeTable
+        assertTrue(script.contains("ip -4 route replace default dev rmnet_data9 table $table"))
         assertTrue(
             script.contains(
-                "ip -4 rule add pref 12400 fwmark 0x01000000/0x01000000 goto 16000",
+                "ip -4 rule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
             ),
         )
         assertTrue(
             script.contains(
-                "ip -4 rule add pref 12500 iif lo not fwmark 0x01000000/0x01000000 uidrange 10100-10101 lookup 51820",
+                "ip -6 rule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
             ),
         )
+        assertTrue(script.contains("ip -6 route replace unreachable default table $table"))
         assertTrue(
             script.contains(
-                "ip -6 rule add pref 12500 iif lo not fwmark 0x01000000/0x01000000 uidrange 10100-10101 unreachable",
-            ),
-        )
-        assertTrue(
-            script.contains(
-                "iptables -t nat -A WG_KRNL_POST -o rmnet_data9 -j SNAT --to-source 10.66.66.2",
+                "iptables -t nat -A ${resources.postChain} -o rmnet_data9 -j SNAT --to-source 10.66.66.2",
             ),
         )
         assertTrue(
@@ -103,6 +107,42 @@ class KernelTunnelPlanBuilderTest {
         )
         assertTrue(script.contains("TCPMSS --clamp-mss-to-pmtu"))
         assertFalse(script.contains("tun0"))
+        assertFalse(script.contains("not fwmark"))
+        assertFalse(script.contains("conf.all.rp_filter"))
+    }
+
+    @Test
+    fun unresolvedAllowlistDoesNotBecomeAnAllAppsTunnel() {
+        val config =
+            sampleConfig.copy(
+                `interface` =
+                    sampleConfig.`interface`.copy(includedApplications = listOf("org.uninstalled")),
+            )
+        val plan = KernelTunnelPlanBuilder.buildRoutePlan(resources, config, emptySet(), emptySet())
+        assertTrue(plan.tunnelUidRanges.isEmpty())
+        val script = KernelTunnelPlanBuilder.buildSetupScript(plan)
+        assertFalse(script.contains("rule add"))
+        assertFalse(script.contains("-j DNAT"))
+    }
+
+    @Test
+    fun excludedUidsAreOutsideEveryIpv4Ipv6AndDnsRule() {
+        val excluded = setOf(10000, 10100, 10101, 99999999)
+        val plan =
+            KernelTunnelPlanBuilder.buildRoutePlan(resources, sampleConfig, emptySet(), excluded)
+        assertEquals(listOf(10001..10099, 10102..99999998), plan.tunnelUidRanges)
+        assertFalse(KernelTunnelPlanBuilder.buildSetupScript(plan).contains("goto"))
+    }
+
+    @Test
+    fun cleanupReferencesOnlyTheReservedRoutingTableAndOwnedInterface() {
+        val script = KernelTunnelPlanBuilder.buildTeardownScript(resources)
+        assertTrue(script.contains("rule del pref 12500 lookup ${resources.routeTable}"))
+        assertTrue(script.contains("route flush table ${resources.routeTable}"))
+        assertTrue(script.contains("= '${resources.interfaceAlias}'"))
+        assertTrue(script.contains(resources.dnsChain))
+        assertTrue(script.contains("exit \$failure"))
+        assertFalse(script.contains("table 51820"))
     }
 
     @Test

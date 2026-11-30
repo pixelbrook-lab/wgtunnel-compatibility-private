@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.util.AtomicFile
 import androidx.core.content.ContextCompat
 import com.wgtunnel.backend.Tunnel
 import com.wgtunnel.backend.model.BackendMode
@@ -27,11 +28,13 @@ import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,7 +66,7 @@ class KernelTunnelManager(
         val tunnel: Tunnel,
         val config: Config,
         val mode: BackendMode.Vpn,
-        val interfaceName: String,
+        val resources: KernelTunnelResources,
         val startedAtMs: Long,
         val tunnelDnsConfig: TunnelDnsConfig?,
         val statsJob: Job,
@@ -79,6 +82,8 @@ class KernelTunnelManager(
     )
 
     private val mutex = Mutex()
+    private val resourceJournal =
+        AtomicFile(File(context.noBackupFilesDir, "kernel-tunnel-session"))
     private val _activeTunnels = MutableStateFlow<Map<Int, ActiveTunnel>>(emptyMap())
     val activeTunnels: StateFlow<Map<Int, ActiveTunnel>> = _activeTunnels.asStateFlow()
 
@@ -135,8 +140,8 @@ class KernelTunnelManager(
         withContext(Dispatchers.IO) {
             if (wgBinaryPath() == null) return@withContext false
             runCatching {
-                    val res = runRootCommand("test -d /sys/module/wireguard && echo OK")
-                    res.success && res.stdout.trim() == "OK"
+                    val res = runRootCommand("id -u && test -d /sys/module/wireguard")
+                    res.success && res.stdout.trim() == "0"
                 }
                 .getOrDefault(false)
         }
@@ -144,6 +149,12 @@ class KernelTunnelManager(
     fun isActive(tunnelId: Int): Boolean = _activeTunnels.value.containsKey(tunnelId)
 
     fun hasActiveTunnel(): Boolean = _activeTunnels.value.isNotEmpty()
+
+    fun hasPendingCleanup(): Boolean = resourceJournal.baseFile.exists()
+
+    suspend fun recoverOrphanedSession(): Result<Unit> = mutex.withLock {
+        runCatching { if (currentSession == null) stopInternal() }
+    }
 
     fun checkEligibility(config: Config, outerConfig: Config?): KernelEligibility =
         KernelTunnelPlanBuilder.checkEligibility(config, outerConfig)
@@ -184,21 +195,18 @@ class KernelTunnelManager(
             val config = mode.config
             val resolvedEndpoints = resolvePeerEndpoints(config)
             val wgConf = KernelTunnelPlanBuilder.buildWgSetConf(config, resolvedEndpoints)
-            val ifaceName = allocateWireGuardInterface(compatSettings.kernelInterfaceName)
-
             try {
+                val resources = allocateWireGuardInterface(compatSettings.kernelInterfaceName)
+                val ifaceName = resources.interfaceName
                 val applyConf =
                     withContext(Dispatchers.IO) {
                         runRootCommand(
-                            command = "'$wgBin' setconf '$ifaceName' /dev/stdin",
+                            command =
+                                "${shellArg(wgBin)} setconf ${shellArg(ifaceName)} /dev/stdin",
                             stdin = wgConf,
                         )
                     }
-                if (!applyConf.success) {
-                    error(
-                        "Failed to apply WireGuard config via libwg.so: ${applyConf.stderr.ifBlank { applyConf.stdout }}",
-                    )
-                }
+                check(applyConf.success) { "Failed to apply WireGuard configuration" }
 
                 val (includedUids, excludedUids) = resolveSplitUids(config)
                 val fallbackDns =
@@ -207,7 +215,7 @@ class KernelTunnelManager(
                     }
                 val routePlan =
                     KernelTunnelPlanBuilder.buildRoutePlan(
-                        interfaceName = ifaceName,
+                        resources = resources,
                         config = config,
                         includedUids = includedUids,
                         excludedUids = excludedUids,
@@ -220,65 +228,60 @@ class KernelTunnelManager(
                         "Failed to configure kernel tunnel routes: ${setupResult.stderr.ifBlank { setupResult.stdout }}",
                     )
                 }
-            } catch (failure: Throwable) {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        runRootCommand(KernelTunnelPlanBuilder.buildTeardownScript(ifaceName))
+
+                val now = System.currentTimeMillis()
+                val initialPeers =
+                    config.peers.mapIndexed { idx, peer ->
+                        ActivePeer(
+                            publicKey = peer.publicKey,
+                            allowedIPs = peer.allowedIPs,
+                            endpoint = resolvedEndpoints[idx] ?: peer.endpoint,
+                            presharedKey = peer.presharedKey,
+                            persistentKeepalive = peer.persistentKeepalive,
+                        )
                     }
-                }
+                val initialActive =
+                    ActiveTunnel(
+                        tunnel = tunnel,
+                        mode = mode,
+                        transportState = Tunnel.State.Starting,
+                        bootstrapState = BootstrapState.Complete,
+                        lastHealthChangeMs = now,
+                        interfaceName = ifaceName,
+                        activeConfig = ActiveConfig(config.`interface`, initialPeers),
+                        uptime = now,
+                        lastStatsAtMs = now,
+                        tunnelDnsConfig = tunnelDnsConfig,
+                    )
+                tunnel.updateState(Tunnel.State.Starting)
+                _activeTunnels.value = mapOf(tunnel.id to initialActive)
+                TunnelTileRefresher.refresh(context)
+                serviceManager.startKernelTunnelForegroundService()
+
+                val statsJob = startStatsLoop(tunnel, wgBin, ifaceName, config, now)
+                val networkJob = startNetworkWatcher(wgBin, ifaceName, config)
+                currentSession =
+                    RunningSession(
+                        tunnel = tunnel,
+                        config = config,
+                        mode = mode,
+                        resources = resources,
+                        startedAtMs = now,
+                        tunnelDnsConfig = tunnelDnsConfig,
+                        statsJob = statsJob,
+                        networkJob = networkJob,
+                    )
+                Timber.i("Kernel WireGuard started: tunnelId=%d iface=%s", tunnel.id, ifaceName)
+            } catch (failure: Throwable) {
+                runCatching { stopInternal() }
+                    .onFailure { cleanupFailure ->
+                        failure.addSuppressed(cleanupFailure)
+                        Timber.e(cleanupFailure, "Failed to roll back kernel tunnel startup")
+                    }
                 throw failure
             }
-
-            val now = System.currentTimeMillis()
-            val initialPeers =
-                config.peers.mapIndexed { idx, peer ->
-                    ActivePeer(
-                        publicKey = peer.publicKey,
-                        allowedIPs = peer.allowedIPs,
-                        endpoint = resolvedEndpoints[idx] ?: peer.endpoint,
-                        presharedKey = peer.presharedKey,
-                        persistentKeepalive = peer.persistentKeepalive,
-                    )
-                }
-            val initialActive =
-                ActiveTunnel(
-                    tunnel = tunnel,
-                    mode = mode,
-                    transportState = Tunnel.State.Starting,
-                    bootstrapState = BootstrapState.Complete,
-                    lastHealthChangeMs = now,
-                    interfaceName = ifaceName,
-                    activeConfig = ActiveConfig(config.`interface`, initialPeers),
-                    uptime = now,
-                    lastStatsAtMs = now,
-                    tunnelDnsConfig = tunnelDnsConfig,
-                )
-            tunnel.updateState(Tunnel.State.Starting)
-            _activeTunnels.value = mapOf(tunnel.id to initialActive)
-            TunnelTileRefresher.refresh(context)
-            runCatching { serviceManager.startKernelTunnelForegroundService() }
-                .onFailure { Timber.w(it, "Could not start kernel tunnel foreground service") }
-
-            val statsJob = startStatsLoop(tunnel, wgBin, ifaceName, config, now)
-            val networkJob = startNetworkWatcher(wgBin, ifaceName, config)
-            currentSession =
-                RunningSession(
-                    tunnel = tunnel,
-                    config = config,
-                    mode = mode,
-                    interfaceName = ifaceName,
-                    startedAtMs = now,
-                    tunnelDnsConfig = tunnelDnsConfig,
-                    statsJob = statsJob,
-                    networkJob = networkJob,
-                )
-            Timber.i(
-                "Kernel stealth WireGuard started: tunnelId=%d iface=%s allowlist=%s",
-                tunnel.id,
-                ifaceName,
-                config.`interface`.allIncludedApps.isNotEmpty(),
-            )
         }
+            .onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun stop(tunnelId: Int): Result<Unit> = mutex.withLock {
@@ -305,45 +308,97 @@ class KernelTunnelManager(
         }
     }
 
-    private suspend fun stopInternal() {
-        val session = currentSession
-        currentSession = null
-        session?.statsJob?.cancel()
-        session?.networkJob?.cancel()
-        val ifaceName = session?.interfaceName
-        if (ifaceName != null || _activeTunnels.value.isNotEmpty()) {
-            withContext(Dispatchers.IO) {
-                runRootCommand(KernelTunnelPlanBuilder.buildTeardownScript(ifaceName))
-            }
+    private suspend fun stopInternal() =
+        withContext(NonCancellable) {
+            val session = currentSession
+            session?.statsJob?.cancel()
+            session?.networkJob?.cancel()
+            session?.statsJob?.join()
+            session?.networkJob?.join()
+
+            val removed =
+                withContext(Dispatchers.IO) {
+                    val resources =
+                        session?.resources ?: readResourceJournal() ?: return@withContext false
+                    val result =
+                        runRootCommand(KernelTunnelPlanBuilder.buildTeardownScript(resources))
+                    check(result.success) { "Kernel tunnel cleanup failed; retry Stop" }
+                    resourceJournal.delete()
+                    check(!hasPendingCleanup()) {
+                        "Unable to clear the kernel tunnel cleanup record"
+                    }
+                    true
+                }
+            if (!removed && session == null && _activeTunnels.value.isEmpty()) return@withContext
+            currentSession = null
+            session?.tunnel?.updateState(Tunnel.State.Down)
+            _activeTunnels.value = emptyMap()
+            runCatching { serviceManager.stopKernelTunnelForegroundService() }
+                .onFailure { Timber.w(it, "Could not stop kernel tunnel foreground service") }
+            TunnelTileRefresher.refresh(context)
         }
-        session?.tunnel?.updateState(Tunnel.State.Down)
-        _activeTunnels.value = emptyMap()
-        runCatching { serviceManager.stopKernelTunnelForegroundService() }
-            .onFailure { Timber.w(it, "Could not stop kernel tunnel foreground service") }
-        TunnelTileRefresher.refresh(context)
+
+    private fun readResourceJournal(): KernelTunnelResources? {
+        if (!hasPendingCleanup()) return null
+        val fields = resourceJournal.openRead().bufferedReader().use { it.readLines() }
+        check(fields.size in 3..4) { "Invalid kernel tunnel cleanup record" }
+        return KernelTunnelResources(
+            fields[0],
+            fields[1],
+            fields[2].toBooleanStrict(),
+            fields.getOrNull(3)?.toBooleanStrict() ?: false,
+        )
     }
 
-    private suspend fun allocateWireGuardInterface(preferred: String): String =
+    private fun writeResourceJournal(resources: KernelTunnelResources) {
+        val output = resourceJournal.startWrite()
+        try {
+            val record =
+                listOf(
+                        resources.interfaceName,
+                        resources.id,
+                        resources.ipv6Mss,
+                        resources.allocationPending,
+                    )
+                    .joinToString("\n", postfix = "\n")
+            output.write(record.toByteArray())
+            resourceJournal.finishWrite(output)
+        } catch (failure: Throwable) {
+            resourceJournal.failWrite(output)
+            throw failure
+        }
+    }
+
+    private suspend fun allocateWireGuardInterface(preferred: String): KernelTunnelResources =
         withContext(Dispatchers.IO) {
             val candidates = KernelTunnelPlanBuilder.candidateInterfaceNames(preferred)
+            val id = UUID.randomUUID().toString().replace("-", "").take(16)
+            val ipv6Mss = runRootCommand("ip6tables -t mangle -S >/dev/null 2>&1").success
             for (name in candidates) {
-                val script =
-                    """
-                    if ip link show dev $name >/dev/null 2>&1; then
-                      if ip -d link show dev $name 2>/dev/null | grep -q 'wireguard'; then
-                        ip link del dev $name 2>/dev/null || true
-                      else
-                        exit 10
-                      fi
-                    fi
-                    ip link add dev $name type wireguard
-                    """
-                        .trimIndent()
-                val res = runRootCommand(script)
-                if (res.success) return@withContext name
-                if (res.exitCode != 10) {
-                    Timber.w("Failed creating kernel wg interface %s: %s", name, res.stderr)
+                if (runRootCommand("ip link show dev $name >/dev/null 2>&1").success) continue
+                val resources = KernelTunnelResources(name, id, ipv6Mss)
+                val check =
+                    runRootCommand(KernelTunnelPlanBuilder.buildResourceCheckScript(resources))
+                check(check.success) { "Could not reserve a kernel routing table" }
+                writeResourceJournal(resources.copy(allocationPending = true))
+                val create =
+                    runRootCommand(
+                        "ip link add name $name type wireguard || exit 10\n" +
+                            "ip link set dev $name alias '${resources.interfaceAlias}' && exit 0\n" +
+                            "ip link del dev $name && exit 10\n" +
+                            "exit 11",
+                    )
+                if (create.success) {
+                    writeResourceJournal(resources)
+                    return@withContext resources
                 }
+                // Leave the journal for the caller's rollback if the shell itself was interrupted.
+                check(create.exitCode == 10) {
+                    "Kernel WireGuard interface creation was interrupted"
+                }
+                resourceJournal.delete()
+                check(!hasPendingCleanup()) { "Unable to clear the kernel tunnel cleanup record" }
+                Timber.w("Failed creating kernel WireGuard interface %s", name)
             }
             error("Unable to allocate a free kernel WireGuard interface from $candidates")
         }
@@ -450,19 +505,30 @@ class KernelTunnelManager(
                 KernelTunnelPlanBuilder.peersWithoutConfiguredKeepalive(config).toMutableSet()
             var hasInitialHandshake = false
 
-            // 启动阶段先探测首次握手（最多 8 次，每次间隔 1.5s），拿到握手即刻切绿并归零临时保活
+            // Finish bootstrapping each peer independently, regardless of UI polling settings.
             for (attempt in 0 until 8) {
                 if (!isActive) return@launch
-                if (
+                val handshook =
                     sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs, pendingKeepaliveReset)
-                ) {
-                    hasInitialHandshake = true
-                    break
-                }
+                hasInitialHandshake = hasInitialHandshake || handshook
+                if (hasInitialHandshake && pendingKeepaliveReset.isEmpty()) break
                 delay(1_500L)
             }
             if (!hasInitialHandshake && isActive) {
-                sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs, pendingKeepaliveReset)
+                val graceRemaining =
+                    startedAtMs + INITIAL_HANDSHAKE_GRACE_MS - System.currentTimeMillis()
+                if (graceRemaining > 0)
+                    delay(graceRemaining.coerceAtMost(INITIAL_HANDSHAKE_GRACE_MS))
+                sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs)
+            }
+            if (pendingKeepaliveReset.isNotEmpty()) {
+                disableBootstrapKeepalive(wgBin, ifaceName, pendingKeepaliveReset)
+                launch {
+                    while (isActive && pendingKeepaliveReset.isNotEmpty()) {
+                        delay(30_000L)
+                        disableBootstrapKeepalive(wgBin, ifaceName, pendingKeepaliveReset)
+                    }
+                }
             }
 
             combine(
@@ -485,7 +551,7 @@ class KernelTunnelManager(
                     if (!policy.screenOn) return@collectLatest
 
                     // 亮屏或切回前台先即时刷新一次最新状态
-                    sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs, pendingKeepaliveReset)
+                    sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs)
 
                     val intervalMs =
                         when {
@@ -504,7 +570,6 @@ class KernelTunnelManager(
                             ifaceName,
                             config,
                             startedAtMs,
-                            pendingKeepaliveReset,
                         )
                     }
                 }
@@ -516,10 +581,10 @@ class KernelTunnelManager(
         ifaceName: String,
         config: Config,
         startedAtMs: Long,
-        pendingKeepaliveReset: MutableSet<String>,
+        pendingKeepaliveReset: MutableSet<String>? = null,
     ): Boolean {
         return try {
-            val dump = runRootCommand("'$wgBin' show '$ifaceName' dump")
+            val dump = runRootCommand("${shellArg(wgBin)} show ${shellArg(ifaceName)} dump")
             if (!dump.success) {
                 Timber.w("Kernel wg dump failed for %s: %s", ifaceName, dump.stderr)
                 return false
@@ -528,19 +593,10 @@ class KernelTunnelManager(
             val nowSec = nowMs / 1000L
             val peers = KernelTunnelPlanBuilder.parseWgDump(dump.stdout, config.peers)
 
-            // 首次握手完成后，立即为未配置 Keepalive 的 Peer 关闭临时保活，避免待机反复唤醒基带
-            if (pendingKeepaliveReset.isNotEmpty()) {
-                peers.forEach { peer ->
-                    val pk = peer.publicKey.trim()
-                    if (pk in pendingKeepaliveReset && (peer.lastHandshakeSeconds ?: 0L) > 0L) {
-                        runCatching {
-                            runRootCommand(
-                                "'$wgBin' set '$ifaceName' peer '$pk' persistent-keepalive 0",
-                            )
-                        }
-                        pendingKeepaliveReset.remove(pk)
-                    }
-                }
+            pendingKeepaliveReset?.let { pending ->
+                val readyPeers =
+                    peers.filter { (it.lastHandshakeSeconds ?: 0L) > 0L }.map { it.publicKey }
+                disableBootstrapKeepalive(wgBin, ifaceName, pending, readyPeers)
             }
 
             val latestHandshake = peers.mapNotNull { it.lastHandshakeSeconds }.maxOrNull() ?: 0L
@@ -584,6 +640,24 @@ class KernelTunnelManager(
         }
     }
 
+    private fun disableBootstrapKeepalive(
+        wgBin: String,
+        ifaceName: String,
+        pending: MutableSet<String>,
+        peers: Collection<String> = pending.toList(),
+    ) {
+        for (key in peers) {
+            if (key !in pending) continue
+            val reset = runCatching {
+                runRootCommand(
+                    "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} persistent-keepalive 0",
+                )
+            }
+                .getOrNull()
+            if (reset?.success == true) pending.remove(key)
+        }
+    }
+
     private fun startNetworkWatcher(wgBin: String, ifaceName: String, config: Config): Job =
         applicationScope.launch(Dispatchers.IO) {
             val domainPeers =
@@ -610,9 +684,11 @@ class KernelTunnelManager(
                             val resolved = resolveHostAddress(hostPort.first)
                             val ep =
                                 KernelTunnelPlanBuilder.formatEndpoint(resolved, hostPort.second)
-                            runRootCommand(
-                                "'$wgBin' set '$ifaceName' peer '$pubKey' endpoint '$ep'",
-                            )
+                            val result =
+                                runRootCommand(
+                                    "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(pubKey)} endpoint ${shellArg(ep)}",
+                                )
+                            check(result.success) { "WireGuard endpoint update failed" }
                         }
                             .onFailure {
                                 Timber.d(it, "Could not refresh domain endpoint on network change")
@@ -629,6 +705,8 @@ class KernelTunnelManager(
         val success: Boolean
             get() = exitCode == 0
     }
+
+    private fun shellArg(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private fun runRootCommand(command: String, stdin: String? = null): CommandResult {
         val process = ProcessBuilder("su", "-c", command).start()

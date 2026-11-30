@@ -119,19 +119,16 @@ object CompatRoutingResolver {
         settings: CompatSettings,
         capabilities: CompatCapabilities,
         tunnelMode: TunnelMode,
+        kernelActive: Boolean = false,
     ): CompatRoutingPlan {
         if (!settings.enabled || tunnelMode == TunnelMode.PROXY) return CompatRoutingPlan()
-        val kernelStealthReady =
-            tunnelMode == TunnelMode.VPN &&
-                settings.permitsKernelStealth &&
-                capabilities.rootAvailable &&
-                capabilities.kernelWireGuardAvailable
+        val usingKernel = tunnelMode == TunnelMode.VPN && kernelActive
         val xposedReady = settings.permitsXposed && capabilities.xposedStatus.isActive
         val modes =
             settings.appRules.mapValues { (pkg, rule) ->
                 when {
                     rule.policy == CompatAppPolicy.FORCE_PAUSE -> EffectiveAppMode.PAUSE_FORCED
-                    kernelStealthReady -> EffectiveAppMode.KERNEL_STEALTH_BYPASS
+                    usingKernel -> EffectiveAppMode.KERNEL_STEALTH_BYPASS
                     rule.policy == CompatAppPolicy.SPLIT_ONLY ->
                         EffectiveAppMode.SPLIT_ONLY_CONTINUOUS
                     !xposedReady -> EffectiveAppMode.PAUSE_DEGRADED
@@ -178,14 +175,18 @@ object CompatRoutingResolver {
                         settings.appRules.getValue(it).backgroundGuard
                     } else PauseBackgroundGuard.NONE
                 },
-            dynamicExcludedPackages = exclusions(settings, tunnelMode),
-            kernelStealthActive = kernelStealthReady,
+            dynamicExcludedPackages = exclusions(settings, tunnelMode, usingKernel),
+            kernelStealthActive = usingKernel,
         )
     }
 
-    fun exclusions(settings: CompatSettings, tunnelMode: TunnelMode): Set<String> =
+    fun exclusions(
+        settings: CompatSettings,
+        tunnelMode: TunnelMode,
+        kernelActive: Boolean = false,
+    ): Set<String> =
         if (!settings.enabled || tunnelMode != TunnelMode.VPN) emptySet()
-        else if (settings.excludeCompatAppsFromTunnel || settings.permitsKernelStealth) {
+        else if (settings.excludeCompatAppsFromTunnel || kernelActive) {
             settings.appRules.keys
         } else {
             settings.appRules.filterValues { it.policy == CompatAppPolicy.SPLIT_ONLY }.keys

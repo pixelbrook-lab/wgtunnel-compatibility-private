@@ -8,27 +8,13 @@ import com.wgtunnel.backend.state.BackendStatus
 import com.wgtunnel.parser.Config
 import com.zaneschepke.wireguardautotunnel.domain.model.LockdownSettings
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.plus
 
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
-class TunnelBackendProvider(
-    private val backend: Backend,
-    applicationScope: CoroutineScope,
-    ioDispatcher: CoroutineDispatcher,
-) : TunnelProvider {
+class TunnelBackendProvider(private val backend: Backend) : TunnelProvider {
 
-    override val backendStatus: StateFlow<BackendStatus> =
-        backend.status.stateIn(
-            scope = applicationScope.plus(ioDispatcher),
-            started = SharingStarted.Eagerly,
-            initialValue = BackendStatus(),
-        )
+    override val backendStatus: StateFlow<BackendStatus> = backend.status
 
     override val events = backend.events
 

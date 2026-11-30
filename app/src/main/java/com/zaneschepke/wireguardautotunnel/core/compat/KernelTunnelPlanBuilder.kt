@@ -12,19 +12,15 @@ sealed interface KernelEligibility {
 }
 
 data class KernelTunnelRoutePlan(
-    val interfaceName: String,
+    val resources: KernelTunnelResources,
     val ipv4Addresses: List<String>,
     val ipv6Addresses: List<String>,
     val ipv4AllowedIps: List<String>,
     val ipv6AllowedIps: List<String>,
     val mtu: Int,
     val dnsIpv4: String?,
-    val includedUidRanges: List<IntRange>,
-    val excludedUidRanges: List<IntRange>,
+    val tunnelUidRanges: List<IntRange>,
 ) {
-    val isAllowlist: Boolean
-        get() = includedUidRanges.isNotEmpty()
-
     val hasIpv6Route: Boolean
         get() = ipv6Addresses.isNotEmpty() && ipv6AllowedIps.isNotEmpty()
 
@@ -32,25 +28,44 @@ data class KernelTunnelRoutePlan(
         get() = ipv4Addresses.firstOrNull()?.substringBefore('/')?.takeIf { it.isNotBlank() }
 }
 
+data class KernelTunnelResources(
+    val interfaceName: String,
+    val id: String,
+    val ipv6Mss: Boolean = false,
+    val allocationPending: Boolean = false,
+) {
+    init {
+        require(KernelTunnelPlanBuilder.sanitizeInterfaceName(interfaceName) == interfaceName)
+        require(id.matches(Regex("[0-9a-f]{16}")))
+    }
+
+    val interfaceAlias: String
+        get() = "wgtunnel-$id"
+
+    val routeTable: Int
+        get() = 100_000_000 + id.take(7).toInt(16)
+
+    val dnsChain: String
+        get() = "WGKR_${id}_D"
+
+    val postChain: String
+        get() = "WGKR_${id}_P"
+
+    val mssChain: String
+        get() = "WGKR_${id}_M"
+}
+
 object KernelTunnelPlanBuilder {
-    const val FWMARK_HEX = "0x01000000"
     const val FWMARK_MASK_HEX = "0x01000000"
     const val FWMARK_DEC = 0x01000000
-    const val ROUTE_TABLE = 51820
-    const val PREF_FWMARK_BYPASS = 12400
-    const val PREF_UID_EXCLUDE = 12450
     const val PREF_UID_INCLUDE = 12500
-    const val NETD_FALLBACK_PREF = 16000
-    const val DNS_CHAIN = "WG_KRNL_DNS"
-    const val POST_CHAIN = "WG_KRNL_POST"
-    const val MSS_CHAIN = "WG_KRNL_MSS"
     const val BOOTSTRAP_HANDSHAKE_KEEPALIVE = 15
     const val DEFAULT_MTU_IPV4 = 1420
     const val DEFAULT_MTU_DUAL_STACK = 1280
     private const val APP_UID_MIN = 10000
     private const val APP_UID_MAX = 99999999
 
-    private val interfaceNamePattern = Regex("^[a-zA-Z0-9_.-]{1,15}$")
+    private val interfaceNamePattern = Regex("^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$")
     private val forbiddenInterfacePrefixes = listOf("tun", "ppp", "ipsec")
     private val ipv4LiteralPattern =
         Regex(
@@ -228,7 +243,7 @@ object KernelTunnelPlanBuilder {
             .mapTo(linkedSetOf()) { it.publicKey.trim() }
 
     fun buildRoutePlan(
-        interfaceName: String,
+        resources: KernelTunnelResources,
         config: Config,
         includedUids: Collection<Int>,
         excludedUids: Collection<Int>,
@@ -242,174 +257,178 @@ object KernelTunnelPlanBuilder {
         val dnsIpv4 =
             firstIpv4Dns(iface.dns) ?: fallbackDnsIpv4?.takeIf { ipv4LiteralPattern.matches(it) }
         return KernelTunnelRoutePlan(
-            interfaceName = sanitizeInterfaceName(interfaceName),
+            resources = resources,
             ipv4Addresses = ipv4Addrs,
             ipv6Addresses = ipv6Addrs,
             ipv4AllowedIps = ipv4Allowed,
             ipv6AllowedIps = ipv6Allowed,
             mtu = mtu,
             dnsIpv4 = dnsIpv4,
-            includedUidRanges = mergeUidRanges(includedUids),
-            excludedUidRanges = mergeUidRanges(excludedUids),
+            tunnelUidRanges =
+                if (iface.allIncludedApps.isNotEmpty()) mergeUidRanges(includedUids)
+                else appUidRangesExcluding(excludedUids),
         )
     }
 
+    private fun appUidRangesExcluding(excludedUids: Collection<Int>): List<IntRange> = buildList {
+        var start = APP_UID_MIN
+        for (range in mergeUidRanges(excludedUids.filter { it in APP_UID_MIN..APP_UID_MAX })) {
+            if (start < range.first) add(start until range.first)
+            start = range.last + 1
+        }
+        if (start <= APP_UID_MAX) add(start..APP_UID_MAX)
+    }
+
     fun buildSetupScript(plan: KernelTunnelRoutePlan): String = buildString {
-        val dev = plan.interfaceName
+        val resources = plan.resources
+        val dev = resources.interfaceName
+        val table = resources.routeTable
         appendLine("set -e")
-        appendLine("ip addr flush dev $dev 2>/dev/null || true")
-        plan.ipv4Addresses.forEach { cidr -> appendLine("ip -4 addr add $cidr dev $dev") }
-        plan.ipv6Addresses.forEach { cidr -> appendLine("ip -6 addr add $cidr dev $dev") }
+        appendLine("test \"\$(cat /sys/class/net/$dev/ifalias)\" = '${resources.interfaceAlias}'")
+        plan.ipv4Addresses.forEach { cidr ->
+            appendLine("ip -4 addr add $cidr dev $dev noprefixroute")
+        }
+        plan.ipv6Addresses.forEach { cidr ->
+            appendLine("ip -6 addr add $cidr dev $dev noprefixroute")
+        }
         appendLine("ip link set dev $dev mtu ${plan.mtu} up")
         appendLine("sysctl -w net.ipv4.conf.$dev.rp_filter=0 >/dev/null 2>&1 || true")
-        appendLine("sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null 2>&1 || true")
 
-        appendLine("ip -4 route flush table $ROUTE_TABLE 2>/dev/null || true")
-        appendLine("ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true")
+        if (plan.tunnelUidRanges.isEmpty()) return@buildString
         plan.ipv4AllowedIps.forEach { cidr ->
             val target = if (cidr == "0.0.0.0/0") "default" else cidr
-            appendLine("ip -4 route replace $target dev $dev table $ROUTE_TABLE")
+            appendLine("ip -4 route replace $target dev $dev table $table")
         }
         if (plan.hasIpv6Route) {
             plan.ipv6AllowedIps.forEach { cidr ->
                 val target = if (cidr == "::/0") "default" else cidr
-                appendLine("ip -6 route replace $target dev $dev table $ROUTE_TABLE")
-            }
-        }
-
-        appendCleanupRulesOnly(this)
-
-        appendLine(
-            "ip -4 rule add pref $PREF_FWMARK_BYPASS fwmark $FWMARK_HEX/$FWMARK_MASK_HEX goto $NETD_FALLBACK_PREF",
-        )
-        appendLine(
-            "ip -6 rule add pref $PREF_FWMARK_BYPASS fwmark $FWMARK_HEX/$FWMARK_MASK_HEX goto $NETD_FALLBACK_PREF",
-        )
-
-        if (plan.isAllowlist) {
-            plan.includedUidRanges.forEach { range ->
-                val span = "${range.first}-${range.last}"
-                appendLine(
-                    "ip -4 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $span lookup $ROUTE_TABLE",
-                )
-                if (plan.hasIpv6Route) {
-                    appendLine(
-                        "ip -6 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $span lookup $ROUTE_TABLE",
-                    )
-                } else {
-                    appendLine(
-                        "ip -6 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $span unreachable",
-                    )
-                }
+                appendLine("ip -6 route replace $target dev $dev table $table")
             }
         } else {
-            plan.excludedUidRanges.forEach { range ->
+            appendLine("ip -6 route replace unreachable default table $table")
+        }
+        plan.tunnelUidRanges.forEach { range ->
+            val span = "${range.first}-${range.last}"
+            val selector =
+                "pref $PREF_UID_INCLUDE iif lo fwmark 0/$FWMARK_MASK_HEX uidrange $span lookup $table"
+            if (plan.ipv4AllowedIps.isNotEmpty()) appendLine("ip -4 rule add $selector")
+            appendLine("ip -6 rule add $selector")
+        }
+
+        plan.localIpv4Host?.let { srcIp ->
+            val chain = resources.postChain
+            appendLine("iptables -t nat -N $chain")
+            appendLine("iptables -t nat -A $chain -o $dev -j SNAT --to-source $srcIp")
+            appendLine("iptables -t nat -I POSTROUTING 1 -j $chain")
+        }
+
+        plan.dnsIpv4?.let { dnsIp ->
+            val chain = resources.dnsChain
+            appendLine("iptables -t nat -N $chain")
+            plan.tunnelUidRanges.forEach { range ->
                 val span = "${range.first}-${range.last}"
                 appendLine(
-                    "ip -4 rule add pref $PREF_UID_EXCLUDE iif lo uidrange $span goto $NETD_FALLBACK_PREF",
+                    "iptables -t nat -A $chain -m owner --uid-owner $span -p udp --dport 53 -j DNAT --to-destination $dnsIp:53",
                 )
                 appendLine(
-                    "ip -6 rule add pref $PREF_UID_EXCLUDE iif lo uidrange $span goto $NETD_FALLBACK_PREF",
+                    "iptables -t nat -A $chain -m owner --uid-owner $span -p tcp --dport 53 -j DNAT --to-destination $dnsIp:53",
                 )
             }
-            val allAppsSpan = "$APP_UID_MIN-$APP_UID_MAX"
-            appendLine(
-                "ip -4 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $allAppsSpan lookup $ROUTE_TABLE",
-            )
-            if (plan.hasIpv6Route) {
-                appendLine(
-                    "ip -6 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $allAppsSpan lookup $ROUTE_TABLE",
-                )
-            } else {
-                appendLine(
-                    "ip -6 rule add pref $PREF_UID_INCLUDE iif lo not fwmark $FWMARK_HEX/$FWMARK_MASK_HEX uidrange $allAppsSpan unreachable",
-                )
-            }
+            appendLine("iptables -t nat -I OUTPUT 1 -j $chain")
         }
 
-        // 源地址 SNAT：确保 DNAT 或网络切换后经隧道发出的 IPv4 包始终携带合法隧道源 IP
-        plan.localIpv4Host?.let { srcIp ->
-            appendLine("iptables -t nat -N $POST_CHAIN")
-            appendLine("iptables -t nat -A $POST_CHAIN -o $dev -j SNAT --to-source $srcIp")
-            appendLine("iptables -t nat -I POSTROUTING 1 -j $POST_CHAIN")
-        }
-
-        // 按 UID 精准劫持明文 DNS（仅作用于走隧道的 UID，零影响直连应用）
-        plan.dnsIpv4?.let { dnsIp ->
-            appendLine("iptables -t nat -N $DNS_CHAIN")
-            if (plan.isAllowlist) {
-                plan.includedUidRanges.forEach { range ->
-                    val span = "${range.first}-${range.last}"
-                    appendLine(
-                        "iptables -t nat -A $DNS_CHAIN -m owner --uid-owner $span -p udp --dport 53 -j DNAT --to-destination $dnsIp:53",
-                    )
-                    appendLine(
-                        "iptables -t nat -A $DNS_CHAIN -m owner --uid-owner $span -p tcp --dport 53 -j DNAT --to-destination $dnsIp:53",
-                    )
-                }
-            } else {
-                plan.excludedUidRanges.forEach { range ->
-                    val span = "${range.first}-${range.last}"
-                    appendLine("iptables -t nat -A $DNS_CHAIN -m owner --uid-owner $span -j RETURN")
-                }
-                val allAppsSpan = "$APP_UID_MIN-$APP_UID_MAX"
-                appendLine(
-                    "iptables -t nat -A $DNS_CHAIN -m owner --uid-owner $allAppsSpan -p udp --dport 53 -j DNAT --to-destination $dnsIp:53",
-                )
-                appendLine(
-                    "iptables -t nat -A $DNS_CHAIN -m owner --uid-owner $allAppsSpan -p tcp --dport 53 -j DNAT --to-destination $dnsIp:53",
-                )
-            }
-            appendLine("iptables -t nat -I OUTPUT 1 -j $DNS_CHAIN")
-        }
-
-        // TCP MSS Clamping，避免移动网络与隧道封装下的 PMTUD 黑洞
-        appendLine("iptables -t mangle -N $MSS_CHAIN")
+        val mssChain = resources.mssChain
+        appendLine("iptables -t mangle -N $mssChain")
         appendLine(
-            "iptables -t mangle -A $MSS_CHAIN -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
+            "iptables -t mangle -A $mssChain -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
         )
-        appendLine("iptables -t mangle -I POSTROUTING 1 -j $MSS_CHAIN")
-        appendLine("(ip6tables -t mangle -N $MSS_CHAIN 2>/dev/null || true)")
-        appendLine(
-            "(ip6tables -t mangle -A $MSS_CHAIN -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true)",
-        )
-        appendLine("(ip6tables -t mangle -I POSTROUTING 1 -j $MSS_CHAIN 2>/dev/null || true)")
-    }
-
-    fun buildTeardownScript(interfaceName: String?): String = buildString {
-        appendCleanupRulesOnly(this)
-        appendLine("ip -4 route flush table $ROUTE_TABLE 2>/dev/null || true")
-        appendLine("ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true")
-        interfaceName?.let(::sanitizeInterfaceName)?.let { dev ->
+        appendLine("iptables -t mangle -I POSTROUTING 1 -j $mssChain")
+        if (resources.ipv6Mss) {
+            appendLine("ip6tables -t mangle -N $mssChain")
             appendLine(
-                "if ip -d link show dev $dev 2>/dev/null | grep -q 'wireguard'; then ip link del dev $dev 2>/dev/null || true; fi",
+                "ip6tables -t mangle -A $mssChain -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
             )
+            appendLine("ip6tables -t mangle -I POSTROUTING 1 -j $mssChain")
         }
     }
 
-    private fun appendCleanupRulesOnly(sb: StringBuilder) {
-        sb.appendLine(
-            "for p in $PREF_FWMARK_BYPASS $PREF_UID_EXCLUDE $PREF_UID_INCLUDE; do " +
-                "while ip -4 rule del pref \$p 2>/dev/null; do :; done; " +
-                "while ip -6 rule del pref \$p 2>/dev/null; do :; done; " +
-                "done",
+    fun buildResourceCheckScript(resources: KernelTunnelResources): String = buildString {
+        appendLine("set -e")
+        val table = resources.routeTable
+        for (family in listOf("-4", "-6")) {
+            appendLine("rules=\$(ip $family rule show)")
+            appendLine("routes=\$(ip $family route show table all)")
+            appendLine(
+                "if printf '%s\\n' \"\$rules\" \"\$routes\" | " +
+                    "grep -Eq '(lookup|table)[[:space:]]+$table([[:space:]]|\$)'; then exit 1; fi",
+            )
+        }
+        val firewallTables = buildList {
+            add("iptables -t nat" to listOf(resources.dnsChain, resources.postChain))
+            add("iptables -t mangle" to listOf(resources.mssChain))
+            if (resources.ipv6Mss) add("ip6tables -t mangle" to listOf(resources.mssChain))
+        }
+        for ((tableCommand, chains) in firewallTables) {
+            appendLine("rules=\$($tableCommand -S)")
+            for (chain in chains) {
+                appendLine(
+                    "if printf '%s\\n' \"\$rules\" | grep -Fxq -- '-N $chain'; then exit 1; fi",
+                )
+            }
+        }
+    }
+
+    fun buildTeardownScript(resources: KernelTunnelResources): String = buildString {
+        val dev = resources.interfaceName
+        val table = resources.routeTable
+        appendLine("failure=0")
+        appendLine(
+            """
+            cleanup_chain() {
+              tool=${'$'}1; table=${'$'}2; hook=${'$'}3; chain=${'$'}4
+              rules=${'$'}("${'$'}tool" -t "${'$'}table" -S) || return 1
+              if ! printf '%s\n' "${'$'}rules" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
+              while "${'$'}tool" -t "${'$'}table" -C "${'$'}hook" -j "${'$'}chain" 2>/dev/null; do
+                "${'$'}tool" -t "${'$'}table" -D "${'$'}hook" -j "${'$'}chain" || return 1
+              done
+              "${'$'}tool" -t "${'$'}table" -F "${'$'}chain" &&
+                "${'$'}tool" -t "${'$'}table" -X "${'$'}chain"
+            }
+            """
+                .trimIndent(),
         )
-        sb.appendLine("while iptables -t nat -D OUTPUT -j $DNS_CHAIN 2>/dev/null; do :; done")
-        sb.appendLine("iptables -t nat -F $DNS_CHAIN 2>/dev/null || true")
-        sb.appendLine("iptables -t nat -X $DNS_CHAIN 2>/dev/null || true")
-        sb.appendLine("while iptables -t nat -D POSTROUTING -j $POST_CHAIN 2>/dev/null; do :; done")
-        sb.appendLine("iptables -t nat -F $POST_CHAIN 2>/dev/null || true")
-        sb.appendLine("iptables -t nat -X $POST_CHAIN 2>/dev/null || true")
-        sb.appendLine(
-            "while iptables -t mangle -D POSTROUTING -j $MSS_CHAIN 2>/dev/null; do :; done",
-        )
-        sb.appendLine("iptables -t mangle -F $MSS_CHAIN 2>/dev/null || true")
-        sb.appendLine("iptables -t mangle -X $MSS_CHAIN 2>/dev/null || true")
-        sb.appendLine(
-            "while ip6tables -t mangle -D POSTROUTING -j $MSS_CHAIN 2>/dev/null; do :; done",
-        )
-        sb.appendLine("ip6tables -t mangle -F $MSS_CHAIN 2>/dev/null || true")
-        sb.appendLine("ip6tables -t mangle -X $MSS_CHAIN 2>/dev/null || true")
+        appendLine("cleanup_chain iptables nat OUTPUT ${resources.dnsChain} || failure=1")
+        appendLine("cleanup_chain iptables nat POSTROUTING ${resources.postChain} || failure=1")
+        appendLine("cleanup_chain iptables mangle POSTROUTING ${resources.mssChain} || failure=1")
+        if (resources.ipv6Mss) {
+            appendLine(
+                "cleanup_chain ip6tables mangle POSTROUTING ${resources.mssChain} || failure=1",
+            )
+        }
+        for (family in listOf("-4", "-6")) {
+            appendLine(
+                "while ip $family rule del pref $PREF_UID_INCLUDE lookup $table 2>/dev/null; do :; done",
+            )
+            appendLine("ip $family route flush table $table 2>/dev/null || true")
+            appendLine("rules=\$(ip $family rule show) || failure=1")
+            appendLine("routes=\$(ip $family route show table all) || failure=1")
+            appendLine(
+                "if printf '%s\\n' \"\$rules\" \"\$routes\" | " +
+                    "grep -Eq '(lookup|table)[[:space:]]+$table([[:space:]]|\$)'; then failure=1; fi",
+            )
+        }
+        appendLine("if ip link show dev $dev >/dev/null 2>&1; then")
+        appendLine("  alias=\$(cat /sys/class/net/$dev/ifalias) || failure=1")
+        appendLine("  if [ \"\$alias\" = '${resources.interfaceAlias}' ]; then")
+        appendLine("    ip link del dev $dev || failure=1")
+        if (resources.allocationPending) {
+            // A device existed after an interrupted create, but ownership was never recorded.
+            appendLine("  else")
+            appendLine("    failure=1")
+        }
+        appendLine("  fi")
+        appendLine("fi")
+        appendLine("exit \$failure")
     }
 
     fun parseWgDump(dumpOutput: String, configuredPeers: List<PeerSection>): List<ActivePeer> {

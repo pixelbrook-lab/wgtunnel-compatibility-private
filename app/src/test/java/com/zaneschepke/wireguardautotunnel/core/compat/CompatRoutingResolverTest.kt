@@ -2,6 +2,7 @@ package com.zaneschepke.wireguardautotunnel.core.compat
 
 import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,6 +119,7 @@ class CompatRoutingResolverTest {
                     xposedStatus = XposedCompatStatus(isActive = false),
                 ),
                 kernelSettings,
+                kernelActive = true,
             )
         assertTrue(plan.kernelStealthActive)
         assertEquals(EffectiveAppMode.KERNEL_STEALTH_BYPASS, plan.effectiveAppModes[pkg])
@@ -138,11 +140,51 @@ class CompatRoutingResolverTest {
                     xposedStatus = XposedCompatStatus(isActive = false),
                 ),
                 kernelSettings,
+                kernelActive = true,
             )
         assertTrue(plan.kernelStealthActive)
         assertEquals(EffectiveAppMode.KERNEL_STEALTH_BYPASS, plan.effectiveAppModes[pkg])
         assertEquals(MonitorTier.NONE, plan.activeMonitorTier)
         assertTrue(plan.activePauseApps.isEmpty())
+    }
+
+    @Test
+    fun ordinaryVpnKeepsPauseFallbackAndOnlyExplicitSplitExclusions() {
+        val splitPkg = "test.split"
+        val kernelSettings =
+            settings.copy(
+                kernelStealthTunnelEnabled = true,
+                xposedCompatEnabled = false,
+                excludeCompatAppsFromTunnel = false,
+                appRules =
+                    mapOf(
+                        pkg to CompatAppRule(),
+                        splitPkg to CompatAppRule(CompatAppPolicy.SPLIT_ONLY),
+                    ),
+            )
+        val plan =
+            resolve(
+                CompatCapabilities(rootAvailable = true, kernelWireGuardAvailable = true),
+                kernelSettings,
+            )
+        assertFalse(plan.kernelStealthActive)
+        assertEquals(EffectiveAppMode.PAUSE_DEGRADED, plan.effectiveAppModes[pkg])
+        assertEquals(EffectiveAppMode.SPLIT_ONLY_CONTINUOUS, plan.effectiveAppModes[splitPkg])
+        assertEquals(setOf(pkg), plan.activePauseApps.keys)
+        assertEquals(setOf(splitPkg), plan.dynamicExcludedPackages)
+    }
+
+    @Test
+    fun runningKernelDoesNotDependOnCachedCapabilityState() {
+        val plan =
+            resolve(
+                CompatCapabilities(),
+                settings.copy(kernelStealthTunnelEnabled = true),
+                kernelActive = true,
+            )
+        assertTrue(plan.kernelStealthActive)
+        assertEquals(EffectiveAppMode.KERNEL_STEALTH_BYPASS, plan.effectiveAppModes[pkg])
+        assertEquals(MonitorTier.NONE, plan.activeMonitorTier)
     }
 
     @Test
@@ -216,5 +258,6 @@ class CompatRoutingResolverTest {
         capabilities: CompatCapabilities,
         settings: CompatSettings = this.settings,
         mode: TunnelMode = TunnelMode.VPN,
-    ) = CompatRoutingResolver.resolve(settings, capabilities, mode)
+        kernelActive: Boolean = false,
+    ) = CompatRoutingResolver.resolve(settings, capabilities, mode, kernelActive)
 }

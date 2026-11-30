@@ -7,17 +7,12 @@ import com.wgtunnel.backend.shell.ShellExecutor
 import com.zaneschepke.networkmonitor.NetworkMonitor
 import com.zaneschepke.networkmonitor.StableNetworkEngine
 import com.zaneschepke.wireguardautotunnel.R
-import com.zaneschepke.wireguardautotunnel.core.orchestration.AutoTunnelCoordinator
-import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelMode
 import com.zaneschepke.wireguardautotunnel.domain.enums.WifiDetectionMethod
 import com.zaneschepke.wireguardautotunnel.domain.model.TunnelConfig
-import com.zaneschepke.wireguardautotunnel.domain.repository.AppStateRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.AutoTunnelSettingsRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.GlobalEffectRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.TunnelRepository
 import com.zaneschepke.wireguardautotunnel.domain.sideeffect.GlobalSideEffect
-import com.zaneschepke.wireguardautotunnel.domain.sideeffect.NotificationPendingAction
-import com.zaneschepke.wireguardautotunnel.service.ServiceManager
 import com.zaneschepke.wireguardautotunnel.service.autotunnel.AutoTunnelStateHolder
 import com.zaneschepke.wireguardautotunnel.ui.screens.autotunnel.AutoTunnelScreenSideEffect
 import com.zaneschepke.wireguardautotunnel.ui.state.AutoTunnelUiState
@@ -32,14 +27,11 @@ import rikka.shizuku.Shizuku
 
 class AutoTunnelViewModel(
     private val autoTunnelRepository: AutoTunnelSettingsRepository,
-    private val serviceManager: ServiceManager,
     private val stableNetworkEngine: StableNetworkEngine,
     networkMonitor: NetworkMonitor,
     private val globalEffectRepository: GlobalEffectRepository,
-    private val autoTunnelCoordinator: AutoTunnelCoordinator,
     private val tunnelsRepository: TunnelRepository,
     private val autoTunnelStateHolder: AutoTunnelStateHolder,
-    private val appStateRepository: AppStateRepository,
 ) :
     OrbitContainerHost<AutoTunnelUiState, AutoTunnelUiState, AutoTunnelScreenSideEffect>,
     ViewModel() {
@@ -74,32 +66,6 @@ class AutoTunnelViewModel(
 
     suspend fun postSideEffect(globalSideEffect: GlobalSideEffect) {
         globalEffectRepository.post(globalSideEffect)
-    }
-
-    fun toggleAutoTunnel(tunnelMode: TunnelMode) = intent {
-        if (!state.autoTunnelActive) {
-            when (tunnelMode) {
-                TunnelMode.VPN ->
-                    if (!serviceManager.hasVpnPermission())
-                        return@intent postSideEffect(
-                            GlobalSideEffect.RequestVpnPermission(TunnelMode.VPN, null),
-                        )
-
-                else -> Unit
-            }
-            if (
-                !serviceManager.hasNotificationPermission() &&
-                    !appStateRepository.isNotificationPermissionRequested()
-            ) {
-                appStateRepository.setNotificationPermissionRequested(true)
-                return@intent postSideEffect(
-                    GlobalSideEffect.RequestNotificationPermission(
-                        NotificationPendingAction.ToggleAutoTunnel,
-                    ),
-                )
-            }
-        }
-        autoTunnelCoordinator.toggle()
     }
 
     val wildcardEnabled: Boolean

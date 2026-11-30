@@ -176,7 +176,7 @@ fun AutoTunnelScreen(
             fun onAutoTunnelClick() {
                 if (!globalUiState.isBatteryOptimizationShown)
                     return requestDisableBatteryOptimizations()
-                viewModel.toggleAutoTunnel(globalUiState.tunnelMode)
+                sharedViewModel.toggleAutoTunnel()
             }
 
             SurfaceRow(

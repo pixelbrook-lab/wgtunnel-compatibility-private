@@ -2,6 +2,7 @@ package com.zaneschepke.wireguardautotunnel.core.orchestration
 
 import android.content.Context
 import com.zaneschepke.logcatter.LogReader
+import com.zaneschepke.wireguardautotunnel.core.compat.KernelTunnelManager
 import com.zaneschepke.wireguardautotunnel.core.tunnel.TunnelProvider
 import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelMode
 import com.zaneschepke.wireguardautotunnel.domain.repository.DnsSettingsRepository
@@ -30,6 +31,7 @@ class AppBoostrapCoordinator(
     private val tunnelProvider: TunnelProvider,
     private val dnsSettingsCoordinator: DnsSettingsCoordinator,
     private val logReader: LogReader,
+    private val kernelTunnelManager: KernelTunnelManager,
 ) {
 
     private val _isReady = MutableStateFlow(false)
@@ -80,6 +82,9 @@ class AppBoostrapCoordinator(
     }
 
     private suspend fun restoreBackendConfiguration() {
+        kernelTunnelManager.recoverOrphanedSession().onFailure {
+            Timber.e(it, "Could not remove a kernel tunnel left by the previous process")
+        }
         val settings = settingsRepository.getGeneralSettings()
 
         when (settings.tunnelMode) {

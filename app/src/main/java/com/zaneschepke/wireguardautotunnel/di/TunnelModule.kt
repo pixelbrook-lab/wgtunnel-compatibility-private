@@ -134,16 +134,11 @@ val tunnelBackendProviderModule = module {
     }
 
     single<TunnelProvider> {
-        val delegate =
-            TunnelBackendProvider(
-                get<Backend>(),
-                get(named(Scope.APPLICATION)),
-                get(named(Dispatcher.IO)),
-            )
+        val delegate = TunnelBackendProvider(get())
         HybridTunnelProvider(
             delegate = delegate,
             kernelManager = get(),
-            compatRepository = get(),
+            serviceManager = get(),
             applicationScope = get(named(Scope.APPLICATION)),
             ioDispatcher = get(named(Dispatcher.IO)),
         )

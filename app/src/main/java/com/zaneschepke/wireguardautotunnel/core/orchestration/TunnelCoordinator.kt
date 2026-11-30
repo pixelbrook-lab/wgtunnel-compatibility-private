@@ -2,6 +2,7 @@ package com.zaneschepke.wireguardautotunnel.core.orchestration
 
 import com.dokar.sonner.ToastType
 import com.wgtunnel.backend.model.BackendMode
+import com.wgtunnel.backend.model.dns.TunnelDnsConfig
 import com.wgtunnel.parser.AmneziaConfigNormalizer
 import com.wgtunnel.parser.Config
 import com.wgtunnel.parser.ConfigReconciler
@@ -36,9 +37,11 @@ import com.zaneschepke.wireguardautotunnel.domain.sideeffect.GlobalSideEffect
 import com.zaneschepke.wireguardautotunnel.service.ServiceManager
 import com.zaneschepke.wireguardautotunnel.util.StringValue
 import com.zaneschepke.wireguardautotunnel.util.extensions.toTunnelDnsConfigOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
@@ -84,8 +87,7 @@ class TunnelCoordinator(
         private set
 
     private var appliedCompatExclusions = emptySet<String>()
-    private var appliedKernelStealth = false
-    private var appliedKernelInterface = CompatSettings.DEFAULT_KERNEL_INTERFACE_NAME
+    private var appliedKernelInterface: String? = null
 
     private fun markUserOverride() {
         userActionRevision++
@@ -128,6 +130,8 @@ class TunnelCoordinator(
         )
 
     val backendStatus = tunnelProvider.backendStatus
+    private val hybridProvider = tunnelProvider as? HybridTunnelProvider
+    val isKernelBackendActive = hybridProvider?.isKernelBackendActive ?: MutableStateFlow(false)
 
     init {
         scope.launch {
@@ -218,6 +222,21 @@ class TunnelCoordinator(
         bootstrapCoordinator.isReady.first { it }
     }
 
+    suspend fun requiresVpnPermission(config: TunnelConfig): Boolean {
+        val snapshot = getSnapshot()
+        if (snapshot.general.tunnelMode != TunnelMode.VPN) return false
+        val compat = compatRepository.current()
+        if (hybridProvider == null || !compat.permitsKernelStealth) return true
+        return try {
+            !prepareStart(config, snapshot, compat).useKernel
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The normal start path reports configuration errors before requesting VPN consent.
+            false
+        }
+    }
+
     suspend fun startTunnel(
         config: TunnelConfig,
         source: TunnelActionSource = TunnelActionSource.USER,
@@ -235,11 +254,7 @@ class TunnelCoordinator(
     // enforce single tunnel, for now. We do not clear the last active here as start success
     // replaces it
     private suspend fun startExclusive(config: TunnelConfig, source: TunnelActionSource) {
-        if (backendStatus.value.activeTunnels.isNotEmpty()) {
-            stopActiveTunnelsInternal(source, persistLastActive = false)
-        }
-
-        startTunnelInternal(config, source)
+        startTunnelInternal(config, source, stopExisting = true)
     }
 
     suspend fun stopTunnel(id: Int, source: TunnelActionSource = TunnelActionSource.USER) =
@@ -268,7 +283,7 @@ class TunnelCoordinator(
         block(exclusive)
     }
 
-    suspend fun stopActiveTunnels(source: TunnelActionSource = TunnelActionSource.USER) =
+    suspend fun stopActiveTunnels(source: TunnelActionSource = TunnelActionSource.USER): Unit =
         tunnelMutex.withLock {
             if (source == TunnelActionSource.USER) {
                 markUserOverride()
@@ -276,26 +291,31 @@ class TunnelCoordinator(
             stopActiveTunnelsInternal(source, persistLastActive = true)
         }
 
-    private suspend fun startTunnelInternal(
-        tunnelConfig: TunnelConfig,
-        source: TunnelActionSource,
+    private data class PreparedStart(
+        val snapshot: RuntimeSettingsSnapshot,
+        val reconciledConfig: Config,
+        val compat: CompatSettings,
+        val dns: TunnelDnsConfig?,
+        val outer: Config?,
+        val useKernel: Boolean,
     ) {
+        val mode
+            get() = snapshot.general.tunnelMode
 
-        val snapshot = getSnapshot()
-        var settings = snapshot.general
-        val dnsSettings = snapshot.dns
-        val proxySettings = snapshot.proxy
-        val monitoringSettings = snapshot.monitoring
-        val lockdownSettings = snapshot.lockdown
+        fun exclusions(kernel: Boolean) =
+            CompatRoutingResolver.exclusions(compat, mode, kernelActive = kernel)
+    }
 
-        var config = tunnelConfig.getConfig()
-
-        // makes sure Amnezia configs are 2.0 compatible
-        config = AmneziaConfigNormalizer.ensureAmneziaCompatibility(config)
-
+    private suspend fun prepareStart(
+        tunnelConfig: TunnelConfig,
+        snapshot: RuntimeSettingsSnapshot,
+        compat: CompatSettings,
+    ): PreparedStart {
+        val settings = snapshot.general
+        val config = AmneziaConfigNormalizer.ensureAmneziaCompatibility(tunnelConfig.getConfig())
         val policy =
             ConfigReconciler.ConfigReconcilePolicy(
-                dnsSettings.isGlobalTunnelConfigDnsEnabled,
+                snapshot.dns.isGlobalTunnelConfigDnsEnabled,
                 settings.isGlobalSplitTunnelEnabled,
                 settings.isGlobalAmneziaEnabled,
             )
@@ -312,78 +332,115 @@ class TunnelCoordinator(
                 ConfigReconciler.reconcileConfig(config, globalConfig, policy)
             } else config
 
-        val compatSettings = compatRepository.current()
-        val compatExclusions = CompatRoutingResolver.exclusions(compatSettings, settings.tunnelMode)
-        val runConfig =
-            if (compatExclusions.isEmpty()) reconciledConfig
-            else {
-                val iface = reconciledConfig.`interface`
-                val (included, excluded) =
-                    CompatRoutingResolver.mergeSplit(
-                        iface.allIncludedApps.toSet(),
-                        iface.allExcludedApps.toSet(),
-                        compatExclusions,
-                        BuildConfig.APPLICATION_ID,
-                    )
-                reconciledConfig.copy(
-                    `interface` =
-                        iface.copy(
-                            includedApplications = included.toList(),
-                            excludedApplications = excluded.toList(),
-                        ),
-                )
-            }
-        settings = strictSplitDefaults.beforeStart(settings, reconciledConfig)
-
-        val tunnelDnsConfig = dnsSettings.toTunnelDnsConfigOrNull(runConfig)
+        val tunnelDnsConfig = snapshot.dns.toTunnelDnsConfigOrNull(reconciledConfig)
         val outerConfig = resolveOuterConfig(tunnelConfig, globalConfig, policy)
+        val useKernel =
+            settings.tunnelMode == TunnelMode.VPN &&
+                hybridProvider?.canUseKernel(
+                    compat,
+                    reconciledConfig,
+                    tunnelDnsConfig,
+                    outerConfig,
+                ) == true
+        return PreparedStart(
+            snapshot,
+            reconciledConfig,
+            compat,
+            tunnelDnsConfig,
+            outerConfig,
+            useKernel,
+        )
+    }
+
+    private suspend fun prepareStartOrReport(tunnelConfig: TunnelConfig): PreparedStart? =
+        try {
+            prepareStart(tunnelConfig, getSnapshot(), compatRepository.current())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.e(failure)
+            _errors.emit(TunnelErrorEvent.from(failure, tunnelConfig.id))
+            null
+        }
+
+    private fun Config.withCompatExclusions(packages: Set<String>): Config {
+        if (packages.isEmpty()) return this
+        val iface = `interface`
+        val (included, excluded) =
+            CompatRoutingResolver.mergeSplit(
+                iface.allIncludedApps.toSet(),
+                iface.allExcludedApps.toSet(),
+                packages,
+                BuildConfig.APPLICATION_ID,
+            )
+        return copy(
+            `interface` =
+                iface.copy(
+                    includedApplications = included.toList(),
+                    excludedApplications = excluded.toList(),
+                ),
+        )
+    }
+
+    private suspend fun startTunnelInternal(
+        tunnelConfig: TunnelConfig,
+        source: TunnelActionSource,
+        stopExisting: Boolean = false,
+        prepared: PreparedStart? = null,
+    ) {
+        val plan = prepared ?: prepareStartOrReport(tunnelConfig) ?: return
+        if (plan.mode == TunnelMode.VPN && !plan.useKernel && !serviceManager.hasVpnPermission()) {
+            _errors.emit(TunnelErrorEvent.VpnPermissionDenied(tunnelConfig.id))
+            return
+        }
+        val settings = strictSplitDefaults.beforeStart(plan.snapshot.general, plan.reconciledConfig)
+        val ordinaryConfig = plan.reconciledConfig.withCompatExclusions(plan.exclusions(false))
+        val kernelMode =
+            if (plan.useKernel) {
+                BackendMode.Vpn(plan.reconciledConfig.withCompatExclusions(plan.exclusions(true)))
+            } else null
 
         val backendMode =
             when (settings.tunnelMode) {
-                TunnelMode.VPN -> {
-                    val vpnMode = BackendMode.Vpn(runConfig)
-                    val useKernelStealth =
-                        tunnelProvider is HybridTunnelProvider &&
-                            tunnelProvider.shouldUseKernelStealth(vpnMode, outerConfig)
-                    if (!useKernelStealth && !serviceManager.hasVpnPermission()) {
-                        _errors.emit(TunnelErrorEvent.VpnPermissionDenied(tunnelConfig.id))
-                        return
-                    }
-
-                    vpnMode
-                }
-
+                TunnelMode.VPN -> BackendMode.Vpn(ordinaryConfig)
                 TunnelMode.PROXY -> {
                     BackendMode.Proxy.Standard(
-                        config = runConfig,
-                        proxyConfig = proxySettings.toProxyConfig(),
+                        config = ordinaryConfig,
+                        proxyConfig = plan.snapshot.proxy.toProxyConfig(),
                     )
                 }
 
                 TunnelMode.LOCK_DOWN -> {
                     BackendMode.Proxy.KillSwitchPrimary(
-                        runConfig,
-                        lockdownSettings.toKillSwitchConfig(),
+                        ordinaryConfig,
+                        plan.snapshot.lockdown.toKillSwitchConfig(),
                     )
                 }
             }
 
-        tunnelProvider
-            .startTunnel(
-                tunnel =
-                    tunnelConfig.toBackendTunnel(
-                        monitoringSettings,
-                        settings.tunnelScriptingEnabled,
-                        settings,
-                    ),
-                mode = backendMode,
-                tunnelDnsConfig = tunnelDnsConfig,
-                outerConfig = outerConfig,
+        if (
+            stopExisting &&
+                backendStatus.value.activeTunnels.isNotEmpty() &&
+                !stopActiveTunnelsInternal(source, persistLastActive = false)
+        )
+            return
+
+        val tunnel =
+            tunnelConfig.toBackendTunnel(
+                plan.snapshot.monitoring,
+                settings.tunnelScriptingEnabled,
+                settings,
             )
-            .onSuccess {
-                appliedCompatExclusions = compatExclusions
-                appliedKernelStealth = compatSettings.permitsKernelStealth
-                appliedKernelInterface = compatSettings.kernelInterfaceName
+
+        val result =
+            hybridProvider?.startSelected(tunnel, backendMode, kernelMode, plan.dns, plan.outer)
+                ?: tunnelProvider.startTunnel(tunnel, backendMode, plan.dns, plan.outer).map {
+                    false
+                }
+        result
+            .onSuccess { kernelStarted ->
+                appliedCompatExclusions = plan.exclusions(kernelStarted)
+                appliedKernelInterface = plan.compat.kernelInterfaceName.takeIf { kernelStarted }
                 _actions.emit(
                     TunnelActionEvent.Started(tunnelId = tunnelConfig.id, source = source),
                 )
@@ -394,6 +451,7 @@ class TunnelCoordinator(
             }
             .onFailure {
                 Timber.e(it)
+                if (it is CancellationException) throw it
                 _errors.emit(TunnelErrorEvent.from(it, tunnelConfig.id))
             }
     }
@@ -444,28 +502,44 @@ class TunnelCoordinator(
             return@withLock
         val mode = getSnapshot().general.tunnelMode
         if (mode != TunnelMode.VPN) return@withLock
-        val compat = compatRepository.current()
-        val excluded = CompatRoutingResolver.exclusions(compat, mode)
-        val kernelStealth = compat.permitsKernelStealth
-        val kernelIface = compat.kernelInterfaceName
-        val unchanged =
-            excluded == appliedCompatExclusions &&
-                kernelStealth == appliedKernelStealth &&
-                (!kernelStealth || kernelIface == appliedKernelInterface)
-        if (unchanged) return@withLock
         val configs =
             backendStatus.value.activeTunnels.keys.mapNotNull { tunnelRepository.getById(it) }
-        if (configs.isEmpty()) return@withLock
-        stopActiveTunnelsInternal(TunnelActionSource.COMPAT_MODE, persistLastActive = false)
-        configs.forEach { startTunnelInternal(it, TunnelActionSource.COMPAT_MODE) }
+        for (config in configs) {
+            val plan = prepareStartOrReport(config) ?: continue
+            val kernelInterface = plan.compat.kernelInterfaceName.takeIf { plan.useKernel }
+            if (
+                plan.exclusions(plan.useKernel) == appliedCompatExclusions &&
+                    kernelInterface == appliedKernelInterface
+            )
+                continue
+            startTunnelInternal(
+                config,
+                TunnelActionSource.COMPAT_MODE,
+                stopExisting = true,
+                prepared = plan,
+            )
+        }
     }
 
     suspend fun restartActiveTunnels() = tunnelMutex.withLock {
         val configs =
             backendStatus.value.activeTunnels.keys.mapNotNull { tunnelRepository.getById(it) }
         if (configs.isEmpty()) return@withLock
-        stopActiveTunnelsInternal(TunnelActionSource.USER, persistLastActive = true)
-        configs.forEach { startTunnelInternal(it, TunnelActionSource.USER) }
+        val starts = configs.map { it to (prepareStartOrReport(it) ?: return@withLock) }
+        if (!serviceManager.hasVpnPermission()) {
+            val blocked = starts.firstOrNull { (_, plan) ->
+                plan.mode == TunnelMode.VPN && !plan.useKernel
+            }
+            if (blocked != null) {
+                _errors.emit(TunnelErrorEvent.VpnPermissionDenied(blocked.first.id))
+                return@withLock
+            }
+        }
+        if (!stopActiveTunnelsInternal(TunnelActionSource.USER, persistLastActive = false))
+            return@withLock
+        starts.forEach { (config, plan) ->
+            startTunnelInternal(config, TunnelActionSource.USER, prepared = plan)
+        }
     }
 
     /**
@@ -551,17 +625,24 @@ class TunnelCoordinator(
     private suspend fun stopActiveTunnelsInternal(
         source: TunnelActionSource = TunnelActionSource.USER,
         persistLastActive: Boolean,
-    ) {
+    ): Boolean {
         val active = tunnelProvider.backendStatus.value.activeTunnels
+
+        val failure = tunnelProvider.stopActiveTunnels().exceptionOrNull()
+        if (failure != null) {
+            if (failure is CancellationException) throw failure
+            Timber.e(failure)
+            active.keys.forEach { id -> _errors.emit(TunnelErrorEvent.from(failure, id)) }
+            return false
+        }
 
         active.keys.forEach { id ->
             _actions.emit(TunnelActionEvent.Stopped(tunnelId = id, source = source))
         }
-
-        tunnelProvider.stopActiveTunnels()
         if (persistLastActive) {
             replaceLastActiveTunnelIds(emptySet())
         }
+        return true
     }
 
     private suspend fun replaceLastActiveTunnelIds(ids: Set<Int>, rememberAsUsed: Boolean = true) {

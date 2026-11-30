@@ -41,6 +41,9 @@ class KernelTunnelForegroundService : Service() {
             Constants.SPECIAL_USE_SERVICE_TYPE_ID,
         )
         observerJob = serviceScope.launch {
+            kernelManager.recoverOrphanedSession().onFailure {
+                Timber.e(it, "Could not remove a kernel tunnel left by the previous service")
+            }
             tunnelProvider.backendStatus
                 .distinctUntilChangedBy { appProvider.persistentNotificationKey(it) }
                 .collectLatest { status ->

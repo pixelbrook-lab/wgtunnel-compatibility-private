@@ -26,6 +26,7 @@ import com.zaneschepke.wireguardautotunnel.domain.repository.TunnelRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.TunnelsSelection
 import com.zaneschepke.wireguardautotunnel.domain.sideeffect.GlobalSideEffect
 import com.zaneschepke.wireguardautotunnel.domain.sideeffect.NotificationPendingAction
+import com.zaneschepke.wireguardautotunnel.domain.sideeffect.VpnPermissionPendingAction
 import com.zaneschepke.wireguardautotunnel.service.ServiceManager
 import com.zaneschepke.wireguardautotunnel.service.autotunnel.AutoTunnelStateHolder
 import com.zaneschepke.wireguardautotunnel.ui.sideeffect.LocalSideEffect
@@ -266,11 +267,15 @@ class SharedAppViewModel(
         }
 
     fun startTunnel(tunnelConfig: TunnelConfig) = intent {
-        if (state.tunnelMode == TunnelMode.VPN) {
-            if (!serviceManager.hasVpnPermission())
-                return@intent postSideEffect(
-                    GlobalSideEffect.RequestVpnPermission(TunnelMode.VPN, tunnelConfig),
-                )
+        if (
+            tunnelCoordinator.requiresVpnPermission(tunnelConfig) &&
+                !serviceManager.hasVpnPermission()
+        ) {
+            return@intent postSideEffect(
+                GlobalSideEffect.RequestVpnPermission(
+                    VpnPermissionPendingAction.StartTunnel(tunnelConfig),
+                ),
+            )
         }
         if (
             !serviceManager.hasNotificationPermission() &&
@@ -286,7 +291,47 @@ class SharedAppViewModel(
         tunnelCoordinator.startTunnel(tunnelConfig)
     }
 
-    fun toggleAutoTunnel() = intent { autoTunnelCoordinator.toggle() }
+    fun toggleAutoTunnel() = intent {
+        if (autoTunnelStateHolder.active.value) autoTunnelCoordinator.disable()
+        else enableAutoTunnelInternal()
+    }
+
+    fun enableAutoTunnel() = intent { enableAutoTunnelInternal() }
+
+    private suspend fun enableAutoTunnelInternal() {
+        if (autoTunnelStateHolder.active.value) return
+        if (
+            container.stateFlow.value.tunnelMode == TunnelMode.VPN &&
+                !serviceManager.hasVpnPermission()
+        ) {
+            val candidates = tunnelRepository.userTunnelsFlow.first()
+            // With mixed backends the next network event determines whether consent is needed.
+            if (
+                candidates.isNotEmpty() &&
+                    candidates.all { tunnelCoordinator.requiresVpnPermission(it) }
+            ) {
+                postSideEffect(
+                    GlobalSideEffect.RequestVpnPermission(
+                        VpnPermissionPendingAction.EnableAutoTunnel,
+                    ),
+                )
+                return
+            }
+        }
+        if (
+            !serviceManager.hasNotificationPermission() &&
+                !appStateRepository.isNotificationPermissionRequested()
+        ) {
+            appStateRepository.setNotificationPermissionRequested(true)
+            postSideEffect(
+                GlobalSideEffect.RequestNotificationPermission(
+                    NotificationPendingAction.EnableAutoTunnel,
+                ),
+            )
+            return
+        }
+        autoTunnelCoordinator.enable()
+    }
 
     fun postSideEffect(localSideEffect: LocalSideEffect) = intent {
         postSideEffect(localSideEffect)
@@ -330,7 +375,11 @@ class SharedAppViewModel(
     fun setAppMode(mode: TunnelMode) = intent {
         if (mode == TunnelMode.VPN || mode == TunnelMode.LOCK_DOWN) {
             if (!serviceManager.hasVpnPermission()) {
-                return@intent postSideEffect(GlobalSideEffect.RequestVpnPermission(mode, null))
+                return@intent postSideEffect(
+                    GlobalSideEffect.RequestVpnPermission(
+                        VpnPermissionPendingAction.SetAppMode(mode),
+                    ),
+                )
             }
         }
 

@@ -734,12 +734,14 @@
     <string name="compat_kernel_stealth_group">内核态隐身隧道（免 tun0）</string>
     <string name="compat_kernel_stealth_enable">启用内核态 WireGuard 隐身隧道</string>
     <string name="compat_kernel_stealth_ready_title">内核态 WireGuard 已就绪 · %1$s</string>
+    <string name="compat_kernel_stealth_active_title">正在使用内核态 WireGuard</string>
     <string name="compat_kernel_stealth_unavailable_title">内核态 WireGuard 未就绪</string>
     <string name="compat_kernel_stealth_need_root">授予 Root 权限后，可直接由内核原生承载标准 WireGuard 隧道，不创建系统 VpnService 与 tun0 网卡。</string>
     <string name="compat_kernel_stealth_unsupported">当前设备内核未启用 /sys/module/wireguard，或缺少内置 libwg.so 工具。</string>
     <string name="compat_kernel_stealth_off_help">直接使用内核原生 WireGuard 与伪装网卡名承载标准隧道，零 VpnService、零 tun0，无需 Xposed 注入即可兼容金融与加固应用。</string>
     <string name="compat_kernel_stealth_mode_disabled">选择「自动分级」或「仅 Root」后方可使用内核态隐身隧道。</string>
-    <string name="compat_kernel_stealth_active_help">已对标准单跳 WireGuard 隧道生效：不创建 VpnService 与 tun0 网卡；AmneziaWG 混淆或多跳隧道会自动回落至系统 VPN。</string>
+    <string name="compat_kernel_stealth_active_help">当前隧道正在内核中运行。</string>
+    <string name="compat_kernel_stealth_standby_help">在 VPN 模式下，符合条件的标准 WireGuard 隧道可以使用内核。其他配置由 Android VPN 服务处理。</string>
     <string name="compat_kernel_interface_name">伪装网卡名</string>
     <string name="compat_kernel_interface_detail">当前：%1$s（避开 tun0 检测；若被占用会自动顺延）</string>
     <string name="compat_effective_kernel_stealth">内核隐身 · 免 tun0 直连</string>

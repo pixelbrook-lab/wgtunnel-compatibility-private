@@ -97,11 +97,11 @@ import com.zaneschepke.wireguardautotunnel.data.backup.DatabaseBackup
 import com.zaneschepke.wireguardautotunnel.data.backup.RestoreResult
 import com.zaneschepke.wireguardautotunnel.domain.enums.StrictSplitNotice
 import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelMode
-import com.zaneschepke.wireguardautotunnel.domain.model.TunnelConfig
 import com.zaneschepke.wireguardautotunnel.domain.repository.AppStateRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.TunnelRepository
 import com.zaneschepke.wireguardautotunnel.domain.sideeffect.GlobalSideEffect
 import com.zaneschepke.wireguardautotunnel.domain.sideeffect.NotificationPendingAction
+import com.zaneschepke.wireguardautotunnel.domain.sideeffect.VpnPermissionPendingAction
 import com.zaneschepke.wireguardautotunnel.notification.NotificationService
 import com.zaneschepke.wireguardautotunnel.notification.NotificationService.Companion.EXTRA_AUTO_UPDATE
 import com.zaneschepke.wireguardautotunnel.notification.NotificationService.Companion.EXTRA_OPEN_SUPPORT
@@ -275,8 +275,8 @@ class MainActivity : AppCompatActivity() {
                 mutableStateOf(intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true)
             }
             var vpnPermissionDenied by remember { mutableStateOf(false) }
-            var requestingTunnelMode by remember {
-                mutableStateOf<Pair<TunnelMode?, TunnelConfig?>>(Pair(null, null))
+            var pendingVpnPermissionAction by remember {
+                mutableStateOf<VpnPermissionPendingAction?>(null)
             }
             var pendingNotificationAction by remember {
                 mutableStateOf<NotificationPendingAction?>(null)
@@ -366,6 +366,16 @@ class MainActivity : AppCompatActivity() {
                     onExitApp = { finish() },
                 )
 
+            fun continuationAfterVpnPermission(action: VpnPermissionPendingAction?) {
+                when (action) {
+                    is VpnPermissionPendingAction.StartTunnel ->
+                        viewModel.startTunnel(action.config)
+                    is VpnPermissionPendingAction.SetAppMode -> viewModel.setAppMode(action.mode)
+                    VpnPermissionPendingAction.EnableAutoTunnel -> viewModel.enableAutoTunnel()
+                    null -> Unit
+                }
+            }
+
             val vpnActivity =
                 rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult(),
@@ -376,14 +386,9 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             vpnPermissionDenied = false
                             showVpnPermissionDialog = false
-                            val (appMode, config) = requestingTunnelMode
-                            when (appMode) {
-                                TunnelMode.VPN -> if (config != null) viewModel.startTunnel(config)
-                                TunnelMode.LOCK_DOWN -> viewModel.setAppMode(TunnelMode.LOCK_DOWN)
-                                else -> Unit
-                            }
+                            continuationAfterVpnPermission(pendingVpnPermissionAction)
                         }
-                        requestingTunnelMode = Pair(null, null)
+                        pendingVpnPermissionAction = null
                     },
                 )
 
@@ -392,7 +397,7 @@ class MainActivity : AppCompatActivity() {
                     when (val action = pendingNotificationAction) {
                         is NotificationPendingAction.StartTunnel ->
                             viewModel.startTunnel(action.config)
-                        NotificationPendingAction.ToggleAutoTunnel -> viewModel.toggleAutoTunnel()
+                        NotificationPendingAction.EnableAutoTunnel -> viewModel.enableAutoTunnel()
                         null -> Unit
                     }
                     pendingNotificationAction = null
@@ -437,9 +442,13 @@ class MainActivity : AppCompatActivity() {
                     when (sideEffect) {
                         GlobalSideEffect.PopBackStack -> navController.pop()
                         is GlobalSideEffect.RequestVpnPermission -> {
-                            requestingTunnelMode =
-                                Pair(sideEffect.requestingMode, sideEffect.config)
-                            vpnActivity.launch(VpnService.prepare(this@MainActivity))
+                            val request = VpnService.prepare(this@MainActivity)
+                            if (request == null) {
+                                continuationAfterVpnPermission(sideEffect.pendingAction)
+                            } else {
+                                pendingVpnPermissionAction = sideEffect.pendingAction
+                                vpnActivity.launch(request)
+                            }
                         }
                         is GlobalSideEffect.RequestNotificationPermission -> {
                             pendingNotificationAction = sideEffect.pendingAction

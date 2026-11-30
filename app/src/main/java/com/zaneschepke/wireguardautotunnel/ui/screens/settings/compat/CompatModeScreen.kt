@@ -224,19 +224,23 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
             val kernelReady = caps.rootAvailable && caps.kernelWireGuardAvailable
             val kernelHelp =
                 when {
+                    plan.kernelStealthActive -> R.string.compat_kernel_stealth_active_help
+                    settings.kernelStealthTunnelEnabled &&
+                        (settings.detectionMode == CompatDetectionMode.SHIZUKU_ONLY ||
+                            settings.detectionMode == CompatDetectionMode.ACCESSIBILITY_ONLY) ->
+                        R.string.compat_kernel_stealth_mode_disabled
                     !caps.rootAvailable -> R.string.compat_kernel_stealth_need_root
                     !caps.kernelWireGuardAvailable -> R.string.compat_kernel_stealth_unsupported
                     !settings.enabled || !settings.kernelStealthTunnelEnabled ->
                         R.string.compat_kernel_stealth_off_help
-                    settings.detectionMode == CompatDetectionMode.SHIZUKU_ONLY ||
-                        settings.detectionMode == CompatDetectionMode.ACCESSIBILITY_ONLY ->
-                        R.string.compat_kernel_stealth_mode_disabled
-                    else -> R.string.compat_kernel_stealth_active_help
+                    else -> R.string.compat_kernel_stealth_standby_help
                 }
             SurfaceRow(
                 leading = { Icon(Icons.Outlined.Security, null) },
                 title =
-                    if (kernelReady) {
+                    if (plan.kernelStealthActive) {
+                        stringResource(R.string.compat_kernel_stealth_active_title)
+                    } else if (kernelReady) {
                         stringResource(
                             R.string.compat_kernel_stealth_ready_title,
                             settings.kernelInterfaceName,

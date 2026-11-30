@@ -30,7 +30,7 @@ sealed class GlobalSideEffect {
         val onComplete: () -> Unit = {},
     ) : GlobalSideEffect()
 
-    data class RequestVpnPermission(val requestingMode: TunnelMode, val config: TunnelConfig?) :
+    data class RequestVpnPermission(val pendingAction: VpnPermissionPendingAction) :
         GlobalSideEffect()
 
     data class RequestNotificationPermission(val pendingAction: NotificationPendingAction) :
@@ -39,8 +39,16 @@ sealed class GlobalSideEffect {
     data class InstallApk(val apk: File) : GlobalSideEffect()
 }
 
+sealed interface VpnPermissionPendingAction {
+    data class StartTunnel(val config: TunnelConfig) : VpnPermissionPendingAction
+
+    data class SetAppMode(val mode: TunnelMode) : VpnPermissionPendingAction
+
+    data object EnableAutoTunnel : VpnPermissionPendingAction
+}
+
 sealed class NotificationPendingAction {
     data class StartTunnel(val config: TunnelConfig) : NotificationPendingAction()
 
-    data object ToggleAutoTunnel : NotificationPendingAction()
+    data object EnableAutoTunnel : NotificationPendingAction()
 }

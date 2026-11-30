@@ -88,15 +88,21 @@ class CompatModeCoordinator(
         registerScreenReceiver()
         observeAudioMode(scope)
         scope.launch {
+            val tunnelBackend =
+                combine(
+                    generalSettings.flow.map { it.tunnelMode }.distinctUntilChanged(),
+                    tunnels.isKernelBackendActive,
+                    ::Pair,
+                )
             combine(
                     repository.settings,
                     monitors.capabilities,
                     bridge.status,
-                    generalSettings.flow.map { it.tunnelMode }.distinctUntilChanged(),
+                    tunnelBackend,
                     awake,
-                ) { settings, capabilities, xposed, mode, screen ->
+                ) { settings, capabilities, xposed, (mode, kernelActive), screen ->
                     val caps = capabilities.copy(xposedStatus = xposed)
-                    val plan = CompatRoutingResolver.resolve(settings, caps, mode)
+                    val plan = CompatRoutingResolver.resolve(settings, caps, mode, kernelActive)
                     monitors.configure(plan, settings.detectionMode, screen, settings.enabled)
                     CompatRuntimeState(settings, caps, mode, plan)
                 }
@@ -131,10 +137,19 @@ class CompatModeCoordinator(
         scope.launch {
             _state
                 .map {
+                    val settings = it.settings
+                    val kernelInterface =
+                        settings.kernelInterfaceName.takeIf { settings.permitsKernelStealth }
                     Triple(
-                        it.plan.dynamicExcludedPackages,
-                        it.settings.permitsKernelStealth,
-                        it.settings.kernelInterfaceName,
+                        CompatRoutingResolver.exclusions(settings, it.mode),
+                        kernelInterface,
+                        if (kernelInterface == null) emptySet()
+                        else
+                            CompatRoutingResolver.exclusions(
+                                settings,
+                                it.mode,
+                                kernelActive = true,
+                            ),
                     )
                 }
                 .distinctUntilChanged()
@@ -231,6 +246,7 @@ class CompatModeCoordinator(
                                         current.settings,
                                         updatedCaps,
                                         current.mode,
+                                        tunnels.isKernelBackendActive.value,
                                     )
                                 monitors.configure(
                                     updatedPlan,
@@ -339,8 +355,16 @@ class CompatModeCoordinator(
 
     private suspend fun pause(mode: TunnelMode, packages: Set<String>) {
         tunnels.exclusively { locked ->
-            if (!awake.value || state.value.mode != mode) return@exclusively
-            val current = decision(state.value.plan.activePauseApps.keys)
+            val runtime = state.value
+            if (!awake.value || runtime.mode != mode) return@exclusively
+            val livePlan =
+                CompatRoutingResolver.resolve(
+                    runtime.settings,
+                    runtime.capabilities,
+                    mode,
+                    tunnels.isKernelBackendActive.value,
+                )
+            val current = decision(livePlan.activePauseApps.keys)
             if (current.kind != ForegroundKind.COMPAT || current.packages != packages)
                 return@exclusively
             beginCompatPause(
