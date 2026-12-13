@@ -86,18 +86,18 @@ class KernelTunnelPlanBuilderTest {
         assertTrue(script.contains("ip -4 route replace default dev rmnet_data9 table $table"))
         assertTrue(
             script.contains(
-                "ip -4 rule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
+                "ip -4 -batch - <<'WG_RULES'\nrule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
             ),
         )
         assertTrue(
             script.contains(
-                "ip -6 rule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
+                "ip -6 -batch - <<'WG_RULES'\nrule add pref 12500 iif lo fwmark 0/0x01000000 uidrange 10100-10101 lookup $table",
             ),
         )
         assertTrue(script.contains("ip -6 route replace unreachable default table $table"))
         assertTrue(
             script.contains(
-                "iptables -t nat -A ${resources.postChain} -o rmnet_data9 -j SNAT --to-source 10.66.66.2",
+                "-A ${resources.postChain} -o rmnet_data9 -j SNAT --to-source 10.66.66.2",
             ),
         )
         assertTrue(
@@ -183,5 +183,36 @@ class KernelTunnelPlanBuilderTest {
         assertEquals(123456L, peers[0].rxBytes)
         assertEquals(789012L, peers[0].txBytes)
         assertEquals("203.0.113.10:51820", peers[0].endpoint)
+    }
+
+    @Test
+    fun largeSplitIsBatchedByFamilyWithOneNatCommit() {
+        val cfg =
+            sampleConfig.copy(
+                `interface` =
+                    sampleConfig.`interface`.copy(includedApplications = listOf("sample.app")),
+            )
+        val plan =
+            KernelTunnelPlanBuilder.buildRoutePlan(
+                resources,
+                cfg,
+                List(74) { 10100 + 2 * it },
+                emptySet(),
+            )
+        val lines = KernelTunnelPlanBuilder.buildSetupScript(plan).lines()
+        assertEquals(2, lines.count { it.contains("-batch -") })
+        assertEquals(148, lines.count { it.startsWith("rule add ") })
+        assertEquals(148, lines.count { it.contains("--uid-owner") })
+        assertEquals(2, lines.count { it == "COMMIT" })
+        assertTrue(lines.any { it.startsWith("iptables-restore -w 3 -n ") })
+        assertFalse(lines.any { it.contains(" -F ") })
+    }
+
+    @Test
+    fun ipv6OnlyResolverRequiresAndroidVpn() {
+        val config = sampleConfig.copy(`interface` = sampleConfig.`interface`.copy(dns = "fd00::1"))
+        assertTrue(
+            KernelTunnelPlanBuilder.checkEligibility(config, null) is KernelEligibility.Ineligible,
+        )
     }
 }

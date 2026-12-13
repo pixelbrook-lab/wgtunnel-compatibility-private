@@ -131,7 +131,9 @@ fun AutoTunnelScreen(
             Triple(
                 uiState.tunnels.firstOrNull { it.isEthernetTunnel },
                 uiState.tunnels.firstOrNull { it.isMobileDataTunnel },
-                uiState.tunnels.any { it.tunnelNetworks.isNotEmpty() },
+                uiState.tunnels.any {
+                    it.tunnelNetworks.isNotEmpty() || it.tunnelBSSIDs.isNotEmpty()
+                },
             )
         }
 

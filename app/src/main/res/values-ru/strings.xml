@@ -619,4 +619,9 @@
     <string name="sections_and_more">%1$s и другое</string>
     <string name="state_on">Вкл.</string>
     <string name="state_off">Выкл.</string>
+    <string name="switch_starting">Запуск…</string>
+    <string name="switch_stopping">Остановка…</string>
+    <string name="vpn_kernel_fallback">Не удалось запустить туннель в ядре. Используется VPN Android.</string>
+    <string name="entry_load_failed">Проверьте настройки входного туннеля.</string>
+    <string name="tunnel_unconfirmed">Нет свежих данных</string>
 </resources>

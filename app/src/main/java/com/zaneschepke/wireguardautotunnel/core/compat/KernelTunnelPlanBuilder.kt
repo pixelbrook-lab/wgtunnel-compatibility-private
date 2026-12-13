@@ -87,6 +87,9 @@ object KernelTunnelPlanBuilder {
                 "AmneziaWG obfuscation requires userspace backend",
             )
         }
+        if (!iface.dns.isNullOrBlank() && firstIpv4Dns(iface.dns) == null) {
+            return KernelEligibility.Ineligible("DNS configuration requires Android VPN")
+        }
         if (config.peers.isEmpty()) {
             return KernelEligibility.Ineligible("No WireGuard peer configured")
         }
@@ -307,49 +310,58 @@ object KernelTunnelPlanBuilder {
         } else {
             appendLine("ip -6 route replace unreachable default table $table")
         }
-        plan.tunnelUidRanges.forEach { range ->
-            val span = "${range.first}-${range.last}"
-            val selector =
-                "pref $PREF_UID_INCLUDE iif lo fwmark 0/$FWMARK_MASK_HEX uidrange $span lookup $table"
-            if (plan.ipv4AllowedIps.isNotEmpty()) appendLine("ip -4 rule add $selector")
-            appendLine("ip -6 rule add $selector")
-        }
-
-        plan.localIpv4Host?.let { srcIp ->
-            val chain = resources.postChain
-            appendLine("iptables -t nat -N $chain")
-            appendLine("iptables -t nat -A $chain -o $dev -j SNAT --to-source $srcIp")
-            appendLine("iptables -t nat -I POSTROUTING 1 -j $chain")
-        }
-
-        plan.dnsIpv4?.let { dnsIp ->
-            val chain = resources.dnsChain
-            appendLine("iptables -t nat -N $chain")
+        // Android iproute2 expects the family before -batch, not on each line.
+        for (family in listOf("-4", "-6")) {
+            if (family == "-4" && plan.ipv4AllowedIps.isEmpty()) continue
+            appendLine("ip $family -batch - <<'WG_RULES'")
             plan.tunnelUidRanges.forEach { range ->
                 val span = "${range.first}-${range.last}"
                 appendLine(
-                    "iptables -t nat -A $chain -m owner --uid-owner $span -p udp --dport 53 -j DNAT --to-destination $dnsIp:53",
-                )
-                appendLine(
-                    "iptables -t nat -A $chain -m owner --uid-owner $span -p tcp --dport 53 -j DNAT --to-destination $dnsIp:53",
+                    "rule add pref $PREF_UID_INCLUDE iif lo fwmark 0/$FWMARK_MASK_HEX uidrange $span lookup $table",
                 )
             }
-            appendLine("iptables -t nat -I OUTPUT 1 -j $chain")
+            appendLine("WG_RULES")
+        }
+
+        // Commit the session chains in one transaction without flushing other apps' rules.
+        if (plan.localIpv4Host != null || plan.dnsIpv4 != null) {
+            appendLine("iptables-restore -w 3 -n <<'WG_NAT'")
+            appendLine("*nat")
+            plan.localIpv4Host?.let { appendLine(":${resources.postChain} - [0:0]") }
+            plan.dnsIpv4?.let { appendLine(":${resources.dnsChain} - [0:0]") }
+            plan.localIpv4Host?.let { srcIp ->
+                appendLine("-A ${resources.postChain} -o $dev -j SNAT --to-source $srcIp")
+                appendLine("-I POSTROUTING 1 -j ${resources.postChain}")
+            }
+            plan.dnsIpv4?.let { dnsIp ->
+                plan.tunnelUidRanges.forEach { range ->
+                    val span = "${range.first}-${range.last}"
+                    for (proto in listOf("udp", "tcp")) {
+                        appendLine(
+                            "-A ${resources.dnsChain} -m owner --uid-owner $span -p $proto --dport 53 -j DNAT --to-destination $dnsIp:53",
+                        )
+                    }
+                }
+                appendLine("-I OUTPUT 1 -j ${resources.dnsChain}")
+            }
+            appendLine("COMMIT")
+            appendLine("WG_NAT")
         }
 
         val mssChain = resources.mssChain
-        appendLine("iptables -t mangle -N $mssChain")
-        appendLine(
-            "iptables -t mangle -A $mssChain -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
-        )
-        appendLine("iptables -t mangle -I POSTROUTING 1 -j $mssChain")
-        if (resources.ipv6Mss) {
-            appendLine("ip6tables -t mangle -N $mssChain")
+        fun addMss(tool: String) {
+            appendLine("$tool-restore -w 3 -n <<'WG_MSS'")
+            appendLine("*mangle")
+            appendLine(":$mssChain - [0:0]")
             appendLine(
-                "ip6tables -t mangle -A $mssChain -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
+                "-A $mssChain -o $dev -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
             )
-            appendLine("ip6tables -t mangle -I POSTROUTING 1 -j $mssChain")
+            appendLine("-I POSTROUTING 1 -j $mssChain")
+            appendLine("COMMIT")
+            appendLine("WG_MSS")
         }
+        addMss("iptables")
+        if (resources.ipv6Mss) addMss("ip6tables")
     }
 
     fun buildResourceCheckScript(resources: KernelTunnelResources): String = buildString {
@@ -364,9 +376,9 @@ object KernelTunnelPlanBuilder {
             )
         }
         val firewallTables = buildList {
-            add("iptables -t nat" to listOf(resources.dnsChain, resources.postChain))
-            add("iptables -t mangle" to listOf(resources.mssChain))
-            if (resources.ipv6Mss) add("ip6tables -t mangle" to listOf(resources.mssChain))
+            add("iptables -w 3 -t nat" to listOf(resources.dnsChain, resources.postChain))
+            add("iptables -w 3 -t mangle" to listOf(resources.mssChain))
+            if (resources.ipv6Mss) add("ip6tables -w 3 -t mangle" to listOf(resources.mssChain))
         }
         for ((tableCommand, chains) in firewallTables) {
             appendLine("rules=\$($tableCommand -S)")
@@ -386,29 +398,54 @@ object KernelTunnelPlanBuilder {
             """
             cleanup_chain() {
               tool=${'$'}1; table=${'$'}2; hook=${'$'}3; chain=${'$'}4
-              rules=${'$'}("${'$'}tool" -t "${'$'}table" -S) || return 1
+              rules=${'$'}("${'$'}tool" -w 3 -t "${'$'}table" -S) || return 1
               if ! printf '%s\n' "${'$'}rules" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
-              while "${'$'}tool" -t "${'$'}table" -C "${'$'}hook" -j "${'$'}chain" 2>/dev/null; do
-                "${'$'}tool" -t "${'$'}table" -D "${'$'}hook" -j "${'$'}chain" || return 1
+              while "${'$'}tool" -w 3 -t "${'$'}table" -C "${'$'}hook" -j "${'$'}chain" 2>/dev/null; do
+                "${'$'}tool" -w 3 -t "${'$'}table" -D "${'$'}hook" -j "${'$'}chain" || return 1
               done
-              "${'$'}tool" -t "${'$'}table" -F "${'$'}chain" &&
-                "${'$'}tool" -t "${'$'}table" -X "${'$'}chain"
+              "${'$'}tool" -w 3 -t "${'$'}table" -F "${'$'}chain" &&
+                "${'$'}tool" -w 3 -t "${'$'}table" -X "${'$'}chain"
             }
             """
                 .trimIndent(),
         )
-        appendLine("cleanup_chain iptables nat OUTPUT ${resources.dnsChain} || failure=1")
-        appendLine("cleanup_chain iptables nat POSTROUTING ${resources.postChain} || failure=1")
-        appendLine("cleanup_chain iptables mangle POSTROUTING ${resources.mssChain} || failure=1")
-        if (resources.ipv6Mss) {
-            appendLine(
-                "cleanup_chain ip6tables mangle POSTROUTING ${resources.mssChain} || failure=1",
-            )
+        // Remove each table in one commit. If setup stopped mid-way, only
+        // remove the surviving session chains using the original fallback.
+        fun removeChains(tool: String, tableName: String, vararg hooks: Pair<String, String>) {
+            appendLine("if ! $tool-restore -w 3 -n 2>/dev/null <<'WG_REMOVE'")
+            appendLine("*$tableName")
+            for ((hook, chain) in hooks) {
+                appendLine("-D $hook -j $chain")
+                appendLine("-F $chain")
+                appendLine("-X $chain")
+            }
+            appendLine("COMMIT")
+            appendLine("WG_REMOVE")
+            appendLine("then")
+            for ((hook, chain) in hooks) {
+                appendLine("  cleanup_chain $tool $tableName $hook $chain || failure=1")
+            }
+            appendLine("fi")
         }
+        removeChains(
+            "iptables",
+            "nat",
+            "OUTPUT" to resources.dnsChain,
+            "POSTROUTING" to resources.postChain,
+        )
+        removeChains("iptables", "mangle", "POSTROUTING" to resources.mssChain)
+        if (resources.ipv6Mss)
+            removeChains("ip6tables", "mangle", "POSTROUTING" to resources.mssChain)
         for (family in listOf("-4", "-6")) {
+            // Count live rules, including interrupted starts and sessions from older builds.
+            appendLine("rules=\$(ip $family rule show) || failure=1")
             appendLine(
-                "while ip $family rule del pref $PREF_UID_INCLUDE lookup $table 2>/dev/null; do :; done",
+                "if ! command -v awk >/dev/null || ! printf '%s\\n' \"\$rules\" | awk '/^$PREF_UID_INCLUDE:[[:space:]]/ && /lookup[[:space:]]+$table([[:space:]]|$)/ {print \"rule del pref $PREF_UID_INCLUDE lookup $table\"}' | ip $family -batch -; then",
             )
+            appendLine(
+                "  while ip $family rule del pref $PREF_UID_INCLUDE lookup $table 2>/dev/null; do :; done",
+            )
+            appendLine("fi")
             appendLine("ip $family route flush table $table 2>/dev/null || true")
             appendLine("rules=\$(ip $family rule show) || failure=1")
             appendLine("routes=\$(ip $family route show table all) || failure=1")

@@ -19,6 +19,8 @@ sealed class DisplayTunnelState {
 
     data object EstablishingConnection : DisplayTunnelState()
 
+    data object Unconfirmed : DisplayTunnelState()
+
     data object Connected : DisplayTunnelState()
 
     data object HandshakeFailure : DisplayTunnelState()
@@ -29,12 +31,14 @@ sealed class DisplayTunnelState {
             Disconnected -> R.string.tunnel_state_disconnected
             EstablishingConnection -> R.string.tunnel_state_establishing_connection
             ResolvingDns -> R.string.tunnel_state_resolving_dns
+            Unconfirmed -> R.string.tunnel_unconfirmed
             Connected -> R.string.tunnel_state_connected
             HandshakeFailure -> R.string.tunnel_state_handshake_failure
         }
 
     fun asColor(): Color =
         when (this) {
+            Unconfirmed,
             Disconnected -> CoolGray
             ResolvingDns,
             EstablishingConnection -> Straw
@@ -58,6 +62,18 @@ sealed class DisplayTunnelState {
                 bootstrap is BootstrapState.ResolvingDns ||
                     bootstrap is BootstrapState.UpdatingPeers -> ResolvingDns
 
+                bootstrap is BootstrapState.Complete &&
+                    activeTunnel.interfaceName != null &&
+                    activeTunnel.lastStatsAtMs == 0L &&
+                    transport is Tunnel.State.Starting -> Unconfirmed
+                transport is Tunnel.State.Up.Healthy &&
+                    activeTunnel.lastStatsAtMs > 0L &&
+                    activeTunnel.activeConfig
+                        ?.peers
+                        ?.mapNotNull { it.lastHandshakeSeconds }
+                        ?.maxOrNull()
+                        ?.let { activeTunnel.lastStatsAtMs / 1000L - it > 180L } == true ->
+                    Unconfirmed
                 transport is Tunnel.State.Up.Healthy -> Connected
 
                 transport is Tunnel.State.Up.HandshakeFailure -> HandshakeFailure

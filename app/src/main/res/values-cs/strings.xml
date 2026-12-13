@@ -466,4 +466,9 @@
     <string name="live_updates_desc">Zobrazuje průběh a stav připojení aktivního tunelu ve stavovém řádku a na zamykací obrazovce. Platí, když běží jediný tunel</string>
     <string name="notification_connection_manual">Ruční připojení</string>
     <string name="notification_connection_auto">Auto-tunel</string>
+    <string name="switch_starting">Spouštění…</string>
+    <string name="switch_stopping">Zastavování…</string>
+    <string name="vpn_kernel_fallback">Spuštění v jádře selhalo. Používá se VPN systému Android.</string>
+    <string name="entry_load_failed">Zkontrolujte nastavení vstupního tunelu.</string>
+    <string name="tunnel_unconfirmed">Stav není aktuální</string>
 </resources>

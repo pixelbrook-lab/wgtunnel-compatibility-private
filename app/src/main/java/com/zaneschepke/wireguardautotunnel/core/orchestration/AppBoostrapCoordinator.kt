@@ -49,6 +49,7 @@ class AppBoostrapCoordinator(
 
         try {
             criticalTasks.awaitAll()
+            java.io.File(context.noBackupFilesDir, "previous-database.sqlite3").delete()
             _isReady.value = true
             Timber.d("App bootstrap completed successfully")
         } catch (e: Exception) {

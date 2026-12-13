@@ -292,4 +292,9 @@
     <string name="live_updates_desc">Menampilkan progres dan status koneksi terowongan aktif di bilah status dan layar kunci. Berlaku saat hanya satu terowongan yang berjalan</string>
     <string name="notification_connection_manual">Koneksi manual</string>
     <string name="notification_connection_auto">Terowongan otomatis</string>
+    <string name="switch_starting">Memulai…</string>
+    <string name="switch_stopping">Menghentikan…</string>
+    <string name="vpn_kernel_fallback">Kernel gagal memulai terowongan. VPN Android digunakan.</string>
+    <string name="entry_load_failed">Periksa konfigurasi terowongan masuk.</string>
+    <string name="tunnel_unconfirmed">Belum ada status terbaru</string>
 </resources>

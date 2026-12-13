@@ -11,6 +11,7 @@ data class TunnelsUiState(
     val selectedTunnels: List<TunnelConfig> = emptyList(),
     val selectedGroups: List<TunnelGroup> = emptyList(),
     val displayStates: Map<Int, DisplayTunnelState> = emptyMap(),
+    val pendingSwitch: Pair<Int, Boolean>? = null,
     val isLoading: Boolean = true,
     val isReorderMode: Boolean = false,
     val reorderScopeGroupId: Int? = null,

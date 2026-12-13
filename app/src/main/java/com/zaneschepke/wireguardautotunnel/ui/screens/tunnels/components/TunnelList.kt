@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -410,6 +411,7 @@ private fun ListRow(
             val activeTunnel = uiState.backendStatus.activeTunnels[tunnel.id] ?: ActiveTunnel()
             val displayState = remember(activeTunnel) { DisplayTunnelState.from(activeTunnel) }
             val isRunning = uiState.backendStatus.activeTunnels.containsKey(tunnel.id)
+            val pending = uiState.pendingSwitch?.takeIf { it.first == tunnel.id }?.second
             val selected =
                 remember(uiState.selectedTunnels) {
                     uiState.selectedTunnels.any { it.id == tunnel.id }
@@ -418,15 +420,33 @@ private fun ListRow(
                 modifier =
                     modifier.then(if (row.grouped) Modifier.padding(start = 24.dp) else Modifier),
                 leading = {
-                    Icon(
-                        Icons.Rounded.Circle,
-                        contentDescription = stringResource(R.string.tunnel_monitoring),
-                        tint = remember(displayState) { displayState.asColor() },
-                        modifier = Modifier.size(14.dp),
-                    )
+                    if (pending != null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else
+                        Icon(
+                            Icons.Rounded.Circle,
+                            contentDescription = stringResource(R.string.tunnel_monitoring),
+                            tint = remember(displayState) { displayState.asColor() },
+                            modifier = Modifier.size(14.dp),
+                        )
                 },
                 title = tunnel.name,
-                description = tunnelRowDescription(tunnel, uiState),
+                description =
+                    if (pending == null) tunnelRowDescription(tunnel, uiState)
+                    else {
+                        {
+                            Text(
+                                stringResource(
+                                    if (pending) R.string.switch_starting
+                                    else R.string.switch_stopping,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    },
                 onClick = {
                     when {
                         uiState.isReorderMode -> Unit
@@ -452,7 +472,8 @@ private fun ListRow(
                 trailingOutsideClickTarget = isTv,
                 trailing = { rowModifier ->
                     SwitchWithDivider(
-                        checked = isRunning,
+                        checked = pending ?: isRunning,
+                        enabled = uiState.pendingSwitch == null,
                         onClick = { checked ->
                             if (checked) {
                                 viewModel.startTunnel(tunnel)

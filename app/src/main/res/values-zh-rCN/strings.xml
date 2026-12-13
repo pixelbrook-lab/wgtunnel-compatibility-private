@@ -745,4 +745,9 @@
     <string name="compat_kernel_interface_name">伪装网卡名</string>
     <string name="compat_kernel_interface_detail">当前：%1$s（避开 tun0 检测；若被占用会自动顺延）</string>
     <string name="compat_effective_kernel_stealth">内核隐身 · 免 tun0 直连</string>
+    <string name="switch_starting">正在开启…</string>
+    <string name="switch_stopping">正在关闭…</string>
+    <string name="vpn_kernel_fallback">内核启动失败，已切换至 Android VPN。</string>
+    <string name="entry_load_failed">无法加载入口隧道，请检查入口配置。</string>
+    <string name="tunnel_unconfirmed">暂无近期连接状态</string>
 </resources>

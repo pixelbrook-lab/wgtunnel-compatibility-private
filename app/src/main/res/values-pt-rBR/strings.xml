@@ -118,4 +118,9 @@
     <string name="live_updates_desc">Mostra o progresso e o status da conexão do túnel ativo na barra de status e na tela de bloqueio. Aplica-se quando apenas um túnel está em execução</string>
     <string name="notification_connection_manual">Conexão manual</string>
     <string name="notification_connection_auto">Túnel automático</string>
+    <string name="switch_starting">Iniciando…</string>
+    <string name="switch_stopping">Parando…</string>
+    <string name="vpn_kernel_fallback">Falha ao iniciar no kernel. Usando a VPN do Android.</string>
+    <string name="entry_load_failed">Verifique a configuração do túnel de entrada.</string>
+    <string name="tunnel_unconfirmed">Sem status recente</string>
 </resources>

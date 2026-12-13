@@ -294,4 +294,9 @@
     <string name="live_updates_desc">在狀態列和鎖定畫面上顯示使用中隧道的連線進度和狀態。僅在執行單一隧道時適用</string>
     <string name="notification_connection_manual">手動連線</string>
     <string name="notification_connection_auto">自動隧道管理</string>
+    <string name="switch_starting">正在開啟…</string>
+    <string name="switch_stopping">正在關閉…</string>
+    <string name="vpn_kernel_fallback">核心啟動失敗，已切換至 Android VPN。</string>
+    <string name="entry_load_failed">無法載入入口通道，請檢查入口設定。</string>
+    <string name="tunnel_unconfirmed">暫無近期連線狀態</string>
 </resources>

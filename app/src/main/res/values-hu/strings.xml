@@ -299,4 +299,9 @@
     <string name="live_updates_desc">Az aktív alagút kapcsolódásának folyamatát és állapotát mutatja az állapotsávon és a lezárt képernyőn. Csak akkor érvényes, ha egyetlen alagút fut</string>
     <string name="notification_connection_manual">Kézi csatlakozás</string>
     <string name="notification_connection_auto">Auto-alagút</string>
+    <string name="switch_starting">Indítás…</string>
+    <string name="switch_stopping">Leállítás…</string>
+    <string name="vpn_kernel_fallback">A kernelbeli indítás sikertelen. Az Android VPN aktív.</string>
+    <string name="entry_load_failed">Ellenőrizze a belépő alagút beállításait.</string>
+    <string name="tunnel_unconfirmed">Nincs friss állapot</string>
 </resources>

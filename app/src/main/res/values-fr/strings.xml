@@ -519,4 +519,9 @@
     <string name="notification_recovery_format">Tentatives de récupération : %1$d</string>
     <string name="notification_failure_tint">Avertissement de négociation</string>
     <string name="notification_failure_tint_desc">Teinter l\'icône de notification lorsqu\'un tunnel rencontre un échec de négociation</string>
+    <string name="switch_starting">Démarrage…</string>
+    <string name="switch_stopping">Arrêt…</string>
+    <string name="vpn_kernel_fallback">Échec du démarrage dans le noyau. VPN Android activé.</string>
+    <string name="entry_load_failed">Vérifiez la configuration du tunnel d’entrée.</string>
+    <string name="tunnel_unconfirmed">Aucun état récent</string>
 </resources>

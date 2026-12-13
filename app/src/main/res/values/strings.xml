@@ -880,4 +880,9 @@
     <string name="compat_kernel_interface_name">Disguised interface name</string>
     <string name="compat_kernel_interface_detail">Current: %1$s (avoids tun0 detection; switches automatically if busy)</string>
     <string name="compat_effective_kernel_stealth">Kernel stealth · no tun0 direct</string>
+    <string name="switch_starting">Starting…</string>
+    <string name="switch_stopping">Stopping…</string>
+    <string name="vpn_kernel_fallback">Kernel startup failed. Using Android VPN.</string>
+    <string name="entry_load_failed">Could not load the entry tunnel. Check its configuration.</string>
+    <string name="tunnel_unconfirmed">No recent status</string>
 </resources>

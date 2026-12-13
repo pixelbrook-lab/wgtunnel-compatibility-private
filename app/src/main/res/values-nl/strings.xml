@@ -264,4 +264,9 @@
     <string name="live_updates_desc">Toont de verbindingsvoortgang en status van de actieve tunnel in de statusbalk en op het vergrendelscherm. Geldt wanneer er één tunnel actief is</string>
     <string name="notification_connection_manual">Handmatige verbinding</string>
     <string name="notification_connection_auto">Automatische tunnel</string>
+    <string name="switch_starting">Starten…</string>
+    <string name="switch_stopping">Stoppen…</string>
+    <string name="vpn_kernel_fallback">Starten in de kernel is mislukt. Android-VPN wordt gebruikt.</string>
+    <string name="entry_load_failed">Controleer de instellingen van de ingangstunnel.</string>
+    <string name="tunnel_unconfirmed">Geen recente status</string>
 </resources>

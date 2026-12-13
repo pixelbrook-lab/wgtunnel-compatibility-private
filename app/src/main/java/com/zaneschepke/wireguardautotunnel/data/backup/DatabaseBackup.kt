@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.system.Os
 import com.zaneschepke.wireguardautotunnel.BuildConfig
 import com.zaneschepke.wireguardautotunnel.R
 import com.zaneschepke.wireguardautotunnel.core.orchestration.AutoTunnelCoordinator
@@ -103,13 +104,22 @@ class DatabaseBackup(
 
     suspend fun restore(uri: Uri, password: String?): RestoreResult =
         withContext(ioDispatcher) {
-            val bytes = readLimited(uri) ?: return@withContext RestoreResult.InvalidFile
+            val bytes =
+                runCatching { readLimited(uri) }.getOrNull()
+                    ?: return@withContext RestoreResult.InvalidFile
             val appSchema = database.openHelper.readableDatabase.version
-            when (val decoded = BackupArchive.read(bytes, displayName(uri), password, appSchema)) {
+            when (
+                val decoded = runCatching {
+                    BackupArchive.read(bytes, displayName(uri), password, appSchema)
+                }
+                    .getOrDefault(DecodedBackup.Invalid)
+            ) {
                 is DecodedBackup.Ok ->
                     runCatching { stopVpnAndReplace(decoded.database) }
                         .fold(
-                            onSuccess = { RestoreResult.Success },
+                            onSuccess = {
+                                if (it) RestoreResult.Success else RestoreResult.InvalidFile
+                            },
                             onFailure = {
                                 Timber.e(it, "Restore failed")
                                 RestoreResult.Failed
@@ -145,26 +155,97 @@ class DatabaseBackup(
         return snapshot
     }
 
-    private suspend fun stopVpnAndReplace(databaseBytes: ByteArray) {
+    // Validate the isolated copy before stopping services or closing the live database.
+    private fun validateStaged(staged: File): Boolean = runCatching {
+        SQLiteDatabase.openDatabase(staged.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            val integrity =
+                db.rawQuery("PRAGMA integrity_check", null).use {
+                    it.moveToFirst() && it.getString(0) == "ok"
+                }
+            if (
+                !integrity || db.rawQuery("PRAGMA foreign_key_check", null).use { it.moveToFirst() }
+            )
+                return@runCatching false
+            val current = database.openHelper.readableDatabase
+            val legacy = db.version < 24
+            val tunnels = if (legacy) "TunnelConfig" else "tunnel_config"
+            val settings = if (legacy) "Settings" else "general_settings"
+            db.rawQuery("SELECT id FROM $settings LIMIT 0", null).use { it.moveToFirst() }
+            val fields =
+                db.rawQuery("SELECT * FROM $tunnels LIMIT 0", null).use { it.columnNames.toSet() }
+            if (
+                !fields.containsAll(listOf("id", "name")) ||
+                    ("quick_config" !in fields && "wg_quick" !in fields)
+            )
+                return@runCatching false
+            if (db.version == current.version) {
+                val identity = "SELECT identity_hash FROM room_master_table WHERE id=42"
+                val expected =
+                    current.query(identity).use {
+                        check(it.moveToFirst())
+                        it.getString(0)
+                    }
+                if (
+                    !db.rawQuery(identity, null).use {
+                        it.moveToFirst() && it.getString(0) == expected
+                    }
+                )
+                    return@runCatching false
+                for (table in
+                    listOf(
+                        tunnels,
+                        settings,
+                        "tunnel_group",
+                        "proxy_settings",
+                        "auto_tunnel_settings",
+                        "monitoring_settings",
+                        "dns_settings",
+                        "lockdown_settings",
+                    )) {
+                    val query = "SELECT * FROM $table LIMIT 0"
+                    val columns = current.query(query).use { it.columnNames.toSet() }
+                    if (db.rawQuery(query, null).use { it.columnNames.toSet() } != columns)
+                        return@runCatching false
+                }
+            }
+            true
+        }
+    }
+        .getOrDefault(false)
+
+    private suspend fun stopVpnAndReplace(databaseBytes: ByteArray): Boolean {
         val dbFile = context.getDatabasePath(context.getString(R.string.db_name))
-        val staged = File(dbFile.parentFile, "${dbFile.name}.restore")
-        staged.writeBytes(databaseBytes)
+        val staged = File.createTempFile("wgt-restore-", ".sqlite3", dbFile.parentFile)
         try {
+            staged.outputStream().use {
+                it.write(databaseBytes)
+                it.fd.sync()
+            }
+            if (!validateStaged(staged)) return false
             autoTunnelCoordinator.disable()
             tunnelProvider.disableLockDown().getOrThrow()
             tunnelCoordinator.stopActiveTunnels()
+            check(tunnelProvider.backendStatus.value.activeTunnels.isEmpty())
+            val rollback = File(context.noBackupFilesDir, "previous-database.sqlite3")
+            val snapshot = snapshotDatabase()
+            try {
+                Os.rename(snapshot.path, rollback.path)
+            } finally {
+                snapshot.delete()
+            }
             database.close()
-            if (!dbFile.delete() || !staged.renameTo(dbFile)) {
-                staged.copyTo(dbFile, overwrite = true)
-                staged.delete()
+            // Never delete the original before replacement. A nonempty WAL must not
+            // be detached from its database, even if another process still has it open.
+            check(File(dbFile.path + "-wal").length() == 0L)
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val sidecar = File(dbFile.path + suffix)
+                check(!sidecar.exists() || sidecar.delete())
             }
-            listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                File(dbFile.path + suffix).delete()
-            }
-        } catch (error: Throwable) {
-            if (!dbFile.exists() && staged.exists()) staged.copyTo(dbFile, overwrite = true)
-            staged.delete()
-            throw error
+            Os.rename(staged.path, dbFile.path)
+            return true
+        } finally {
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) File(staged.path + suffix)
+                .delete()
         }
     }
 

@@ -160,6 +160,8 @@ class SharedAppViewModel(
     private val pingLatencies = MutableStateFlow<Map<Int, Double>>(emptyMap())
     private val pingInFlight = MutableStateFlow(false)
 
+    private val pendingSwitch = MutableStateFlow<Pair<Int, Boolean>?>(null)
+
     val tunnelsUiState =
         combine(
                 combine(
@@ -188,8 +190,10 @@ class SharedAppViewModel(
                     )
                 },
                 pingLatencies,
-            ) { ui, latencies ->
+                pendingSwitch,
+            ) { ui, latencies, pending ->
                 ui.copy(
+                    pendingSwitch = pending,
                     pingLatencies =
                         if (ui.backendStatus.activeTunnels.isEmpty()) latencies else emptyMap(),
                 )
@@ -266,29 +270,35 @@ class SharedAppViewModel(
             }
         }
 
-    fun startTunnel(tunnelConfig: TunnelConfig) = intent {
-        if (
-            tunnelCoordinator.requiresVpnPermission(tunnelConfig) &&
-                !serviceManager.hasVpnPermission()
-        ) {
-            return@intent postSideEffect(
-                GlobalSideEffect.RequestVpnPermission(
-                    VpnPermissionPendingAction.StartTunnel(tunnelConfig),
-                ),
-            )
+    fun startTunnel(tunnelConfig: TunnelConfig) {
+        if (!pendingSwitch.compareAndSet(null, tunnelConfig.id to true)) return
+        intent {
+            if (tunnelConfig.id in tunnelCoordinator.backendStatus.value.activeTunnels)
+                return@intent
+            if (
+                !serviceManager.hasVpnPermission() &&
+                    tunnelCoordinator.requiresVpnPermission(tunnelConfig)
+            ) {
+                return@intent postSideEffect(
+                    GlobalSideEffect.RequestVpnPermission(
+                        VpnPermissionPendingAction.StartTunnel(tunnelConfig),
+                    ),
+                )
+            }
+            if (
+                !serviceManager.hasNotificationPermission() &&
+                    !appStateRepository.isNotificationPermissionRequested()
+            ) {
+                appStateRepository.setNotificationPermissionRequested(true)
+                return@intent postSideEffect(
+                    GlobalSideEffect.RequestNotificationPermission(
+                        NotificationPendingAction.StartTunnel(tunnelConfig),
+                    ),
+                )
+            }
+            tunnelCoordinator.startTunnel(tunnelConfig)
         }
-        if (
-            !serviceManager.hasNotificationPermission() &&
-                !appStateRepository.isNotificationPermissionRequested()
-        ) {
-            appStateRepository.setNotificationPermissionRequested(true)
-            return@intent postSideEffect(
-                GlobalSideEffect.RequestNotificationPermission(
-                    NotificationPendingAction.StartTunnel(tunnelConfig),
-                ),
-            )
-        }
-        tunnelCoordinator.startTunnel(tunnelConfig)
+            .invokeOnCompletion { pendingSwitch.value = null }
     }
 
     fun toggleAutoTunnel() = intent {
@@ -368,8 +378,14 @@ class SharedAppViewModel(
         settingsRepository.updatePinLockEnabled(enabled)
     }
 
-    fun stopTunnel(tunnelConfig: TunnelConfig) = intent {
-        tunnelCoordinator.stopTunnel(tunnelConfig.id)
+    fun stopTunnel(tunnelConfig: TunnelConfig) {
+        if (!pendingSwitch.compareAndSet(null, tunnelConfig.id to false)) return
+        intent {
+            if (tunnelConfig.id in tunnelCoordinator.backendStatus.value.activeTunnels) {
+                tunnelCoordinator.stopTunnel(tunnelConfig.id)
+            }
+        }
+            .invokeOnCompletion { pendingSwitch.value = null }
     }
 
     fun setAppMode(mode: TunnelMode) = intent {

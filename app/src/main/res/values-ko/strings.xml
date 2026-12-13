@@ -485,4 +485,9 @@
     <string name="live_updates_desc">활성 터널의 연결 진행 상황과 상태를 상태 표시줄과 잠금 화면에 표시합니다. 터널이 하나만 실행 중일 때 적용됩니다</string>
     <string name="notification_connection_manual">수동 연결</string>
     <string name="notification_connection_auto">자동 터널</string>
+    <string name="switch_starting">시작 중…</string>
+    <string name="switch_stopping">중지 중…</string>
+    <string name="vpn_kernel_fallback">커널 시작에 실패하여 Android VPN을 사용합니다.</string>
+    <string name="entry_load_failed">진입 터널 설정을 확인하세요.</string>
+    <string name="tunnel_unconfirmed">최근 상태 없음</string>
 </resources>

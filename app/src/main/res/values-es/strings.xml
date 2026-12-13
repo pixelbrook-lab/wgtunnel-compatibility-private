@@ -611,4 +611,9 @@
         <item quantity="many">Mover %d túneles</item>
         <item quantity="other">Mover %d túneles</item>
     </plurals>
+    <string name="switch_starting">Iniciando…</string>
+    <string name="switch_stopping">Deteniendo…</string>
+    <string name="vpn_kernel_fallback">Falló el inicio en el núcleo. Se usa la VPN de Android.</string>
+    <string name="entry_load_failed">Revisa la configuración del túnel de entrada.</string>
+    <string name="tunnel_unconfirmed">Sin estado reciente</string>
 </resources>

@@ -450,4 +450,9 @@
     <string name="live_updates_desc">Zeigt Verbindungsfortschritt und -status des aktiven Tunnels in der Statusleiste und auf dem Sperrbildschirm an. Gilt, wenn nur ein Tunnel läuft</string>
     <string name="notification_connection_manual">Manuelle Verbindung</string>
     <string name="notification_connection_auto">Auto-Tunnel</string>
+    <string name="switch_starting">Wird gestartet…</string>
+    <string name="switch_stopping">Wird beendet…</string>
+    <string name="vpn_kernel_fallback">Kernel-Start fehlgeschlagen. Android-VPN wird verwendet.</string>
+    <string name="entry_load_failed">Konfiguration des Eingangstunnels prüfen.</string>
+    <string name="tunnel_unconfirmed">Kein aktueller Status</string>
 </resources>

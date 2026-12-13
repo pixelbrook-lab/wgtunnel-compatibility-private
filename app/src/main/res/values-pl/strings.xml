@@ -635,4 +635,9 @@
         <item quantity="many">Przenieś %d tuneli</item>
         <item quantity="other">Przenieś %d tuneli</item>
     </plurals>
+    <string name="switch_starting">Uruchamianie…</string>
+    <string name="switch_stopping">Zatrzymywanie…</string>
+    <string name="vpn_kernel_fallback">Błąd uruchamiania w jądrze. Używana jest sieć VPN Androida.</string>
+    <string name="entry_load_failed">Sprawdź konfigurację tunelu wejściowego.</string>
+    <string name="tunnel_unconfirmed">Brak aktualnego stanu</string>
 </resources>

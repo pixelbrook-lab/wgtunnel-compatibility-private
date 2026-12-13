@@ -11,7 +11,7 @@ suspend fun TunnelRepository.saveTunnelsUniquely(
     saveAll(uniqueTunnels)
 }
 
-private fun generateUniquelyNamedConfigs(
+internal fun generateUniquelyNamedConfigs(
     incoming: List<TunnelConfig>,
     existingNames: List<String>,
 ): List<TunnelConfig> {
@@ -25,10 +25,9 @@ private fun generateUniquelyNamedConfigs(
         var counter = 1
 
         val matchResult = regex.find(baseName)
-        if (matchResult != null) {
+        if (uniqueName in usedNames && matchResult != null) {
             baseName = matchResult.groupValues[1].trimEnd()
             counter = matchResult.groupValues[2].toIntOrNull()?.plus(1) ?: 1
-            uniqueName = "$baseName ($counter)"
         }
 
         while (uniqueName in usedNames) {

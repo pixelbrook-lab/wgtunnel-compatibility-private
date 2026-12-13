@@ -319,4 +319,9 @@
     <string name="live_updates_desc">Показує перебіг підключення та стан активного тунелю в рядку стану та на екрані блокування. Діє, коли запущено лише один тунель</string>
     <string name="notification_connection_manual">Ручне підключення</string>
     <string name="notification_connection_auto">Автотунель</string>
+    <string name="switch_starting">Запуск…</string>
+    <string name="switch_stopping">Зупинка…</string>
+    <string name="vpn_kernel_fallback">Не вдалося запустити тунель у ядрі. Використовується VPN Android.</string>
+    <string name="entry_load_failed">Перевірте налаштування вхідного тунелю.</string>
+    <string name="tunnel_unconfirmed">Немає свіжих даних</string>
 </resources>

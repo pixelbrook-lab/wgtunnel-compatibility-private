@@ -97,4 +97,9 @@
     <string name="live_updates_desc">Näyttää aktiivisen tunnelin yhteyden edistymisen ja tilan tilarivillä ja lukitusnäytöllä. Voimassa, kun käynnissä on vain yksi tunneli</string>
     <string name="notification_connection_manual">Manuaalinen yhteys</string>
     <string name="notification_connection_auto">Automaattinen tunneli</string>
+    <string name="switch_starting">Käynnistetään…</string>
+    <string name="switch_stopping">Pysäytetään…</string>
+    <string name="vpn_kernel_fallback">Käynnistys ytimessä epäonnistui. Androidin VPN on käytössä.</string>
+    <string name="entry_load_failed">Tarkista sisääntulotunnelin asetukset.</string>
+    <string name="tunnel_unconfirmed">Ei tuoretta tilatietoa</string>
 </resources>

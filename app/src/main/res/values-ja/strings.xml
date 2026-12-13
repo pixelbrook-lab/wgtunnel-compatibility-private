@@ -67,4 +67,9 @@
     <string name="live_updates_desc">アクティブなトンネルの接続の進行状況と状態をステータスバーとロック画面に表示します。実行中のトンネルが1つの場合に適用されます</string>
     <string name="notification_connection_manual">手動接続</string>
     <string name="notification_connection_auto">自動トンネル</string>
+    <string name="switch_starting">開始中…</string>
+    <string name="switch_stopping">停止中…</string>
+    <string name="vpn_kernel_fallback">カーネルで起動できないため、Android VPN に切り替えました。</string>
+    <string name="entry_load_failed">入口トンネルの設定を確認してください。</string>
+    <string name="tunnel_unconfirmed">最新の状態は不明です</string>
 </resources>

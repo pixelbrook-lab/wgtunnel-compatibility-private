@@ -92,8 +92,9 @@ class HybridTunnelProvider(
             if (kernelManager.hasPendingCleanup()) return Result.failure(failure)
 
             Timber.w(
-                "Kernel WireGuard could not start for tunnel %d; checking ordinary VPN fallback",
+                "Kernel WireGuard could not start for tunnel %d (%s); checking ordinary VPN fallback",
                 tunnel.id,
+                failure.javaClass.simpleName,
             )
         }
 

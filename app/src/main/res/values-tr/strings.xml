@@ -138,4 +138,9 @@
     <string name="live_updates_desc">Etkin tünelin bağlantı ilerlemesini ve durumunu durum çubuğunda ve kilit ekranında gösterir. Yalnızca tek bir tünel çalışırken geçerlidir</string>
     <string name="notification_connection_manual">Manuel bağlantı</string>
     <string name="notification_connection_auto">Otomatik tünel</string>
+    <string name="switch_starting">Başlatılıyor…</string>
+    <string name="switch_stopping">Durduruluyor…</string>
+    <string name="vpn_kernel_fallback">Çekirdekte başlatılamadı. Android VPN kullanılıyor.</string>
+    <string name="entry_load_failed">Giriş tüneli ayarlarını denetleyin.</string>
+    <string name="tunnel_unconfirmed">Güncel durum yok</string>
 </resources>

@@ -256,4 +256,9 @@
     <string name="live_updates_desc">فعال ٹنل کی کنکشن کی پیش رفت اور حیثیت اسٹیٹس بار اور لاک اسکرین پر دکھاتا ہے۔ صرف اس وقت لاگو ہوتا ہے جب ایک ٹنل چل رہا ہو</string>
     <string name="notification_connection_manual">دستی کنکشن</string>
     <string name="notification_connection_auto">خودکار ٹنل</string>
+    <string name="switch_starting">شروع ہو رہا ہے…</string>
+    <string name="switch_stopping">بند ہو رہا ہے…</string>
+    <string name="vpn_kernel_fallback">کرنل میں آغاز ناکام رہا۔ Android VPN استعمال ہو رہا ہے۔</string>
+    <string name="entry_load_failed">داخلی ٹنل کی ترتیبات چیک کریں۔</string>
+    <string name="tunnel_unconfirmed">حالیہ حالت دستیاب نہیں</string>
 </resources>

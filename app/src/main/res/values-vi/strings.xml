@@ -30,4 +30,9 @@
     <string name="live_updates_desc">Hiển thị tiến trình và trạng thái kết nối của đường nối đang hoạt động trên thanh trạng thái và màn hình khóa. Áp dụng khi chỉ có một đường nối đang chạy</string>
     <string name="notification_connection_manual">Kết nối thủ công</string>
     <string name="notification_connection_auto">Đường nối tự động</string>
+    <string name="switch_starting">Đang bật…</string>
+    <string name="switch_stopping">Đang tắt…</string>
+    <string name="vpn_kernel_fallback">Không thể khởi động trong nhân. Đang dùng VPN Android.</string>
+    <string name="entry_load_failed">Kiểm tra cấu hình đường hầm đầu vào.</string>
+    <string name="tunnel_unconfirmed">Chưa có trạng thái gần đây</string>
 </resources>

@@ -614,4 +614,9 @@
         <item quantity="one">Eraman tunel %d</item>
         <item quantity="other">Eraman %d tunel</item>
     </plurals>
+    <string name="switch_starting">Abiarazten…</string>
+    <string name="switch_stopping">Gelditzen…</string>
+    <string name="vpn_kernel_fallback">Nukleoan abiarazteak huts egin du. Android VPN erabiltzen ari da.</string>
+    <string name="entry_load_failed">Egiaztatu sarrerako tunelaren konfigurazioa.</string>
+    <string name="tunnel_unconfirmed">Ez dago azken egoerarik</string>
 </resources>

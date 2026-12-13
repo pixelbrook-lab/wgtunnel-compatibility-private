@@ -17,6 +17,7 @@ import com.zaneschepke.wireguardautotunnel.core.tunnel.HybridTunnelProvider
 import com.zaneschepke.wireguardautotunnel.core.tunnel.StrictSplitDefaults
 import com.zaneschepke.wireguardautotunnel.core.tunnel.TunnelProvider
 import com.zaneschepke.wireguardautotunnel.data.repository.RoomDnsSettingsRepository
+import com.zaneschepke.wireguardautotunnel.domain.enums.BootstrapDnsProtocol
 import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelActionSource
 import com.zaneschepke.wireguardautotunnel.domain.enums.TunnelMode
 import com.zaneschepke.wireguardautotunnel.domain.events.TunnelActionEvent
@@ -65,7 +66,7 @@ class TunnelCoordinator(
     private val tunnelRepository: TunnelRepository,
     dnsSettingsRepository: RoomDnsSettingsRepository,
     monitoringSettingsRepository: MonitoringSettingsRepository,
-    globalEffectRepository: GlobalEffectRepository,
+    private val globalEffectRepository: GlobalEffectRepository,
     proxyRepository: ProxySettingsRepository,
     lockdownModeRepository: LockdownSettingsRepository,
     private val appStateRepository: AppStateRepository,
@@ -248,6 +249,9 @@ class TunnelCoordinator(
             markUserOverride()
         }
 
+        // Auto-start, an always-on callback or a second UI request can win the lock
+        // while this action is queued. Only explicit restart paths should bounce it.
+        if (config.id in tunnelProvider.backendStatus.value.activeTunnels) return@withLock
         startExclusive(config, source)
     }
 
@@ -336,6 +340,7 @@ class TunnelCoordinator(
         val outerConfig = resolveOuterConfig(tunnelConfig, globalConfig, policy)
         val useKernel =
             settings.tunnelMode == TunnelMode.VPN &&
+                snapshot.dns.bootstrapDnsProtocol == BootstrapDnsProtocol.SYSTEM &&
                 hybridProvider?.canUseKernel(
                     compat,
                     reconciledConfig,
@@ -358,8 +363,17 @@ class TunnelCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            Timber.e(failure)
-            _errors.emit(TunnelErrorEvent.from(failure, tunnelConfig.id))
+            if (failure is EntryLoadFailure) {
+                globalEffectRepository.post(
+                    GlobalSideEffect.Snackbar(
+                        StringValue.StringResource(R.string.entry_load_failed),
+                        ToastType.Error,
+                    ),
+                )
+            } else {
+                Timber.e(failure)
+                _errors.emit(TunnelErrorEvent.from(failure, tunnelConfig.id))
+            }
             null
         }
 
@@ -394,7 +408,11 @@ class TunnelCoordinator(
             return
         }
         val settings = strictSplitDefaults.beforeStart(plan.snapshot.general, plan.reconciledConfig)
-        val ordinaryConfig = plan.reconciledConfig.withCompatExclusions(plan.exclusions(false))
+        val splitConfig = plan.reconciledConfig.withCompatExclusions(plan.exclusions(false))
+        val ordinaryConfig =
+            if (settings.tunnelMode == TunnelMode.VPN) {
+                splitConfig.withResolverAccess(plan.dns, BuildConfig.APPLICATION_ID)
+            } else splitConfig
         val kernelMode =
             if (plan.useKernel) {
                 BackendMode.Vpn(plan.reconciledConfig.withCompatExclusions(plan.exclusions(true)))
@@ -439,6 +457,14 @@ class TunnelCoordinator(
                 }
         result
             .onSuccess { kernelStarted ->
+                if (plan.useKernel && !kernelStarted) {
+                    globalEffectRepository.post(
+                        GlobalSideEffect.Snackbar(
+                            StringValue.StringResource(R.string.vpn_kernel_fallback),
+                            ToastType.Warning,
+                        ),
+                    )
+                }
                 appliedCompatExclusions = plan.exclusions(kernelStarted)
                 appliedKernelInterface = plan.compat.kernelInterfaceName.takeIf { kernelStarted }
                 _actions.emit(
@@ -462,16 +488,9 @@ class TunnelCoordinator(
         policy: ConfigReconciler.ConfigReconcilePolicy,
     ): Config? {
         val entryId = exit.entryTunnelId ?: return null
-        if (entryId == exit.id) {
-            Timber.w("Ignoring self-referential entry tunnel on ${exit.name}")
-            return null
-        }
-        val entry = tunnelRepository.getById(entryId)
-        if (entry == null) {
-            Timber.w("Entry tunnel id=$entryId missing for ${exit.name}; starting one-hop")
-            return null
-        }
-        return runCatching {
+        return try {
+            check(entryId != exit.id)
+            val entry = checkNotNull(tunnelRepository.getById(entryId))
             var outer = AmneziaConfigNormalizer.ensureAmneziaCompatibility(entry.getConfig())
             if (policy.amnezia) {
                 outer =
@@ -486,12 +505,14 @@ class TunnelCoordinator(
                     )
             }
             outer
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (cause: Exception) {
+            throw EntryLoadFailure(cause)
         }
-            .onFailure {
-                Timber.e(it, "Failed to load entry tunnel ${entry.name} for ${exit.name}")
-            }
-            .getOrNull()
     }
+
+    private class EntryLoadFailure(cause: Throwable) : Exception(cause)
 
     suspend fun startDefault() {
         tunnelRepository.getDefaultTunnel()?.let { tunnel -> startTunnel(tunnel) }
@@ -582,10 +603,6 @@ class TunnelCoordinator(
 
             val active = tunnelProvider.backendStatus.value.activeTunnels
             if (active.isNotEmpty()) {
-                active.keys.forEach { id ->
-                    _actions.emit(TunnelActionEvent.Stopped(tunnelId = id, source = source))
-                }
-
                 stopActiveTunnelsInternal(source, persistLastActive = true)
                 return@withLock
             }
@@ -653,4 +670,13 @@ class TunnelCoordinator(
             if (rememberAsUsed) appStateRepository.setLastUsedTunnelIds(ids.toList())
         }
     }
+}
+
+// The encrypted resolver opens its VPN-bound socket in our UID. Only adjust
+// the in-memory VPN allowlist. Never replace an empty list with a single UID.
+internal fun Config.withResolverAccess(dns: TunnelDnsConfig?, ownPackage: String): Config {
+    if (dns?.defaultTransport !in setOf("doh", "dot")) return this
+    val iface = `interface`
+    if (iface.allIncludedApps.isEmpty() || ownPackage in iface.allIncludedApps) return this
+    return copy(`interface` = iface.copy(includedApplications = iface.allIncludedApps + ownPackage))
 }

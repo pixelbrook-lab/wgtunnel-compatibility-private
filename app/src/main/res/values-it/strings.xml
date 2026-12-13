@@ -623,4 +623,9 @@
         <item quantity="one">Sposta %d tunnel</item>
         <item quantity="other">Sposta %d tunnel</item>
     </plurals>
+    <string name="switch_starting">Avvio…</string>
+    <string name="switch_stopping">Arresto…</string>
+    <string name="vpn_kernel_fallback">Avvio nel kernel non riuscito. VPN Android in uso.</string>
+    <string name="entry_load_failed">Verifica la configurazione del tunnel di ingresso.</string>
+    <string name="tunnel_unconfirmed">Nessuno stato recente</string>
 </resources>

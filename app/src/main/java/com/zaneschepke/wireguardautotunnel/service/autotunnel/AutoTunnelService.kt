@@ -227,8 +227,11 @@ class AutoTunnelService : LifecycleService() {
                     locationServicesEnabled = state.networkState.locationServicesEnabled,
                     locationPermissionsEnabled = state.networkState.locationPermissionGranted,
                     ssidReadRequired =
-                        state.tunnels.any { it.tunnelNetworks.isNotEmpty() } ||
-                            state.settings.trustedNetworkSSIDs.isNotEmpty(),
+                        state.tunnels.any {
+                            it.tunnelNetworks.isNotEmpty() || it.tunnelBSSIDs.isNotEmpty()
+                        } ||
+                            state.settings.trustedNetworkSSIDs.isNotEmpty() ||
+                            state.settings.trustedNetworkBSSIDs.isNotEmpty(),
                 )
             }
             .distinctUntilChanged()
