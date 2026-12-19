@@ -1,298 +1,112 @@
-# WG Tunnel
+# WG Tunnel · 内核直通与高兼容维护分支
 
-WG Tunnel is an Android client for [WireGuard](https://www.wireguard.com/) and [AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/), inspired by the official WireGuard Android app. It adds advanced features like auto-tunneling, tunnel-in-a-tunnel multihop, lockdown (a tunnel-independent kill switch), local proxying (a local SOCKS5/HTTP proxy), and many more!
+本仓库基于开源项目 [WG Tunnel (`wgtunnel/android`)](https://github.com/wgtunnel/android) `5.9.1`（MIT License）维护，默认分支为 `v5.9.1-compat`，当前最新版本为 `v5.9.1-compat.2-fix3`（版本号 `50903`）。
 
-**Get the app**
+维护重点很明确，只围绕四个日常高频痛点做优化：
+1. **解决金融、政务与加固应用的 VPN 检测问题**：在有 Root 且内核支持 WireGuard 的设备上，不走系统 VPN 通道，免去反复关隧道、加白名单或折腾注入的麻烦。
+2. **加快大名单分流应用的开关速度并防止残留**：几十上百个分流应用也能在一秒内完成启停，关闭后彻底清理路由与规则，不留脏状态。
+3. **解决家宽无心跳隧道换 IP 后静默卡死**：平时不开常驻心跳省电，遇到对端宽带重拨换地址时自动识别断流、切换双栈地址并重新握手。
+4. **兼顾待机续航与高级功能兼容**：息屏后停止后台轮询；遇到内核模式不支持的多跳、混淆或加密 DNS 时，自动无缝切换回系统常规 VPN。
 
-[![Zapstore](https://img.shields.io/badge/Zapstore-111111?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOSIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDE5IDMyIj48cGF0aCBmaWxsPSIjZmZmIiBkPSJNMTguODM3OSAxMy45NzExTDguODQ5NTYgMC4zNTYwODZDOC4zMDQ2NCAtMC4zODY2ODQgNy4xMDQzOCAwLjEyODQ3OSA3LjMwMTAzIDEuMDIwNzNMOS4wNDY4NiA4Ljk0MjMyQzkuMTYyNjggOS40Njc4MyA4Ljc0ODg3IDkuOTYyNjYgOC4xOTY0MSA5Ljk1OTNMMC44NzEwMzIgOS45MTQ3N0MwLjE5NDkzNCA5LjkxMDY2IC0wLjIyMzk3NSAxMC42MjkzIDAuMTI2NzQ4IDExLjE5MTZMNy42OTc0MyAyMy4zMjk3QzcuOTk5NTcgMjMuODE0MSA3LjczMjY0IDI0LjQ0NDcgNy4xNjc0NCAyNC41ODE2TDUuNDA5NTggMjUuMDA3NkM0LjcwMTk5IDI1LjE3OSA0LjUxNzI3IDI2LjA3MzQgNS4xMDE4NiAyNi40OTc0TDEyLjQ1NzIgMzEuODMyNkMxMi45NTU0IDMyLjE5NCAxMy42NzExIDMxLjk0MTEgMTMuODE0NyAzMS4zNTI5TDE1Ljg1MDUgMjMuMDE1MkMxNi4wMTM3IDIyLjM0NjUgMTUuMzI4MSAyMS43ODAxIDE0LjY3NjIgMjIuMDQ1MkwxMy4wNjYxIDIyLjcwMDFDMTIuNTYxOSAyMi45MDUyIDExLjk5MSAyMi42MDkyIDExLjg4NDkgMjIuMDg3N0wxMC43NTIxIDE2LjUyMjRDMTAuNjQ4NiAxNi4wMTQgMTEuMDM4IDE1LjUzNjUgMTEuNTcwNCAxNS41MTg4TDE4LjE2MzkgMTUuMjk5OEMxOC44NTI5IDE1LjI3NjkgMTkuMjM4MyAxNC41MTcgMTguODM3OSAxMy45NzExWiIvPjwvc3ZnPg%3D%3D&logoColor=white)](https://zapstore.dev/apps/com.zaneschepke.wireguardautotunnel)
-[![Google Play](https://img.shields.io/badge/Google_Play-4285F4?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel)
-[![IzzyOnDroid](https://img.shields.io/static/v1?style=for-the-badge&message=IzzyOnDroid&color=8AA32E&logo=F-Droid&logoColor=FFFFFF&label=)](https://apt.izzysoft.de/fdroid/index/apk/com.zaneschepke.wireguardautotunnel)
-[![WG Tunnel F-Droid](https://img.shields.io/static/v1?style=for-the-badge&message=WGT%20F-Droid&color=5A9A9B&logo=F-Droid&logoColor=FFFFFF&label=)](https://fdroid.wgtunnel.com)
-[![Obtainium](https://img.shields.io/badge/Obtainium-8B5CF6?style=for-the-badge&logo=Obtainium&logoColor=white)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.zaneschepke.wireguardautotunnel%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fzaneschepke%2Fwgtunnel%22%2C%22author%22%3A%22zaneschepke%22%2C%22name%22%3A%22WG%20Tunnel%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22appName%5C%22%3A%5C%22WG%20Tunnel%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Zane%20Schepke%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22about%5C%22%3A%5C%22%5C%22%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3Anull%7D)
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/wgtunnel/android/releases/latest)
+---
 
-**Community**
+## 核心优化与实现方式
 
-[![Telegram](https://img.shields.io/badge/Telegram-26A5E4.svg?style=for-the-badge&logo=Telegram&logoColor=white)](https://t.me/wgtunnel)
-[![Matrix](https://img.shields.io/badge/Matrix-000000.svg?style=for-the-badge&logo=Matrix&logoColor=white)](https://matrix.to/#/#wg-tunnel-space:matrix.org)
+### 1. 免系统 VPN 标记的内核直通模式
+- **解决什么问题**：国内不少银行、政务、票务或带安全加固壳的应用会检测系统 VPN 接口或虚拟网卡特征，开启普通 VPN 时容易提示环境异常、限制功能甚至闪退。
+- **怎么实现**：
+  - 直接调用设备 Linux 内核自带的 WireGuard 能力创建隧道，并使用接近常规移动或无线网络命名的网卡名（默认 `rmnet_data9`，可在设置中切换，若与系统现有物理网卡重名会自动顺延，绝不误删系统网卡）。
+  - 整个过程不创建 Android 系统 `VpnService`、不产生常规 VPN 接口标记、也不占用系统唯一的 VPN 槽位，因此无需把金融或加固应用加入任何 Xposed 作用域。
+  - 按应用名单精确分流，只让选中的应用流量进入隧道（名单为空时不会误放大成全局转发）；纯 IPv4 隧道会自动阻断走隧道应用的 IPv6 直连，防止流量泄漏；私钥通过内存管道直接交给内核配置，不写入磁盘、不出现在命令行或日志中。
+  - 当某条隧道配置了多跳串联、AmneziaWG 混淆、自定义引导 DNS、纯 IPv6 DNS 或 DoH / DoT 加密 DNS 时，程序会在启动前自动识别并无缝回落到系统常规 VPN，无需手动切换后端。
 
-## Screenshots
+### 2. 按环境自动衔接的四级兼容策略
+- **解决什么问题**：不同设备环境（是否有 Root、内核是否开启 WireGuard）以及不同应用（普通应用、反注入加固壳、极严风控）的兼容条件各不相同，单靠一种方案很难全部覆盖。
+- **怎么实现**：按优先级自动匹配最合适的方案——
+  1. **内核直通（主力推荐）**：有 Root 且内核支持 WireGuard 时优先启用，标准单跳隧道零注入、不断连。
+  2. **仅分流排除（不断连）**：回落到系统常规 VPN 时，对部分带反注入壳但在排除列表中可正常运行的银行应用直接绕过隧道，保持其他应用不断线。
+  3. **Xposed / Vector 持续兼容**：回落到系统常规 VPN 且设备装有 Vector / LSPosed 时，修复了部分应用启动早期漏生效、冷启动状态判断竞态以及外部修改作用域后缓存滞后导致误断网的问题；仓库 `patches/` 目录同时保留了修复框架内存映射残留的配套补丁（`vector-3119-fix.patch` 与 `lsplant-clang19.patch`）。
+  4. **前台暂挂、离开恢复（保底）**：没有 Root 或遇到极个别只认系统 VPN 的场景时，打开指定应用自动暂停隧道，切回桌面或离开后自动恢复。
 
-<p>
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/main_screen.png" width="200" alt="Main">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/config_screen.png" width="200" alt="Config">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/settings_screen.png" width="200" alt="Settings">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/auto_screen.png" width="200" alt="Auto-tunnel">
-</p>
+### 3. 不靠常驻心跳的静默黑洞自愈（`fix3` 新增）
+- **解决什么问题**：连回家中宽带的动态域名隧道为了省电通常不开启常驻心跳。如果对端路由器半夜重拨换了公网 IPv6 地址，手机仍会一直往旧地址发包，界面灰显「暂无近期连接状态」，握手时间不断拉长，连接长期无法恢复。
+- **怎么实现**：
+  - **真流量黑洞识别**：状态检测不再把「没开常驻心跳」直接当成永远健康，而是用单条合并查询同时读取 WireGuard 握手时间与底层网卡的真实发包、收包计数。一旦发现「应用在持续往外发包，但对端长期没有回包、握手时间也不更新」，就判定为静默黑洞。
+  - **双栈地址自动轮换**：触发恢复后自动重新解析动态域名。优先尝试更新后的新 IPv6 地址；如果 IPv6 没变化或探测失败，立即改走 IPv4 地址，后续按次数交替重试，兼顾双栈连通率。
+  - **短时心跳拉起后自动关闭**：切换地址或重试按需隧道时，临时挂载 5 秒一次的短心跳把新握手拉起来；只要握手时间推进、超过 30 秒等待上限或准备息屏，就立刻把心跳恢复为关闭，日常待机依然零多余唤醒。
+  - **切网重置与慢重试兜底**：切换 Wi-Fi 或蜂窝网络时清空旧状态重新判断；息屏状态下切网只做一次端点刷新而不后台循环；如果连续多次重试暂未成功，不会彻底退出，而是降频到每 60 秒慢速再试。
 
-## Features
+### 4. 息屏零唤醒省电与亚秒级开关
+- **解决什么问题**：持续在后台轮询状态与频繁心跳会反复唤醒基带和 CPU 影响续航；分流名单较大时，旧版逐条增删网络规则会导致开关等待几秒甚至并发撞车。
+- **怎么实现**：
+  - **息屏零轮询**：屏幕熄灭后暂停应用层的所有状态查询与通知刷新，数据转发完全交由内核原生维持；亮屏但退到后台时，若未开启通知栏速率显示且未启用恢复功能则保持静默，启用恢复功能时按 15 秒低频检查（疑似断流时临时加密到 5 秒）。
+  - **首连即停保活**：没有常驻心跳的隧道只在启动瞬间短时借用心跳触发首次握手，连上立刻关回。
+  - **批量规则管理与即时反馈**：把同一会话的分流路由与防火墙规则合并成批量写入和批量清理（在 70 多组应用的实测中，启停耗时从数秒压缩到 1 秒以内）；首页开关点击后立刻显示进行中并拦截连点，避免手动操作与自动隧道互相撞车。
+  - **按会话彻底清理**：每次启动都会记录当前会话拥有的接口与规则，正常关闭时逐项核验清理干净；即使曾在系统里被强行停止，下次打开应用也会自动清理遗留会话。
 
-- **Auto-Tunneling:** Automatically activate tunnels based on your device's active network details.
-- **Deferred Endpoint Bootstrapping:** Safely resolves endpoints and updates peers after the tunnel is up for better reliability and leak protection on startup.
-- **Multihop:** Tunnel through another tunnel so traffic passes through more than one hop.
-- **Handshake Monitoring:** Real-time handshake monitoring for tunnel health feedback.
-- **AmneziaWG Support:** Full support for AmneziaWG 2.0 through 3.1, providing robust censorship protection.
-- **Split Tunneling:** Flexible support for routing specific apps or traffic through the VPN.
-- **Split & Encrypted DNS:** Resolve DNS through the tunnel using plain DNS, DoT, or DoH, and optionally split by domain suffix (tunnel or system).
-- **Local Proxy Mode:** Expose WireGuard tunnels over a local SOCKS5 or HTTP proxy to browsers or firewall apps (like AdGuard).
-- **Lockdown Mode:** Advanced in-app kill switch that blocks all traffic while the tunnel is down.
-- **Quick Controls:** Quick Settings tile and home screen shortcuts for easy toggling.
-- **Remote Control Support:** Intent-based automation for controlling tunnels and auto-tunneling from automation apps (like Tasker).
-- **Dynamic DNS Handling:** Automatically detect and update endpoints on server IP changes without requiring a restart.
-- **IPv6 Endpoints:** Automatically upgrade to IPv6 endpoints or fall back to IPv4 based on network conditions without requiring a restart.
-- **Android TV Support:** Full support for nearly all features on Android TV.
+### 5. 备份安全与细节打磨
+- 恢复数据库备份前自动检查备份版本、完整性与必要表结构，覆盖前保留临时回退副本，避免损坏备份直接覆盖原有配置。
+- 修复导入配置重名编号问题、仅按 Wi-Fi 物理标识（BSSID）匹配自动隧道时的提示偏差，以及双跳入口读取失败时中止启动逻辑。
+- 白名单模式下使用 DoH / DoT 时，运行时放行本应用自身的解析器走隧道，同时不改动用户已保存的应用名单。
 
-## Building
+---
 
-### App build
+## 怎么使用
 
-```sh
-git clone https://github.com/wgtunnel/android
-cd android
-./gradlew assembleDebug
-```
+### 准备条件
+1. 从本仓库 [Releases](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/latest) 下载最新的 `arm64` 安装包（推荐）并配合 `SHA256SUMS.txt` 核对校验值。
+2. 如需使用免 VPN 标记的内核直通模式，手机需具备 Root 权限（如 KernelSU / Magisk），且内核已支持 WireGuard。
+3. 在系统设置中为 WG Tunnel 开启「自启动」，并将省电策略设为「无限制」，避免系统回收后台网络监听与恢复服务。
 
-### Full build (app + core)
+### 四步上手
+1. **启用内核直通**：授予 Root 权限后，打开 WG Tunnel →「设置 → 兼容模式」，开启「启用兼容模式」与「启用内核态 WireGuard 隐身隧道」（网卡名保持默认 `rmnet_data9` 即可，若遇冲突会自动避让）。
+2. **配置分流名单**：推荐在分流设置中选择「仅选定应用走隧道」白名单模式，把需要走隧道的应用勾选进去。未勾选的银行、政务和加固应用完全直连，不会触及隧道或注入机制。
+3. **动态域名隧道开启自愈**：如果是连回家中宽带且服务端 IP 会变动的动态域名（DDNS）隧道，请确保对应隧道已开启动态域名恢复标记。开启后无需再配置常驻心跳，断流时会自动换址重连。
+4. **正常开关与高级功能**：像平时一样在首页一键连接即可。需要多跳、AmneziaWG 混淆或加密 DNS 的隧道会自动切换至系统常规 VPN，不需要手动改开关。
 
-To build against a local core (native JNI, backend, parser, hevtunnel), clone **core next to this repo**:
+### 升级与日常注意
+- **覆盖升级前先关旧隧道**：如果当前正在运行内核直通隧道，请先在首页手动关闭，确认断开后再覆盖安装新版本，可完整保留所有隧道配置和分流名单。
+- **ADB 升级防失活**：如果本应用被加入了 Vector / LSPosed 作用域，使用 ADB 覆盖安装时请加上 `--no-incremental` 参数，避免增量挂载影响模块加载：
+  ```sh
+  adb install -r --no-incremental WG-Tunnel-<version>-arm64.apk
+  ```
+- **停用请走应用内开关**：在系统设置里直接「强行停止」应用时，当前会话的内核路由可能会保留到下次打开应用时再自动清理；想要立即停止转发，请直接点击首页开关。
 
-```
-parent/
-  android/    # this repository
-  core/       # https://github.com/wgtunnel/core
-```
+---
 
-```sh
-cd /path/to/parent
-git clone https://github.com/wgtunnel/android
-git clone https://github.com/wgtunnel/core
-cd android
-```
+## 版本演进
 
-You also need the [core build requirements](https://github.com/wgtunnel/core#requirements) (JDK 21, Android NDK, `make`, a C toolchain).
+| 标签 | 版本号 | 主要变化 |
+| --- | --- | --- |
+| `v5.9.1-compat.1` | `50901` | 修复 Xposed / Vector 兼容漏生效与作用域滞后问题，新增「仅分流排除」与 Vector 3119 配套补丁 |
+| `v5.9.1-compat.2` | `50901` | 引入免系统 VPN 标记的内核直通隧道、息屏零唤醒省电策略与四级自适应兼容方案 |
+| `v5.9.1-compat.2-fix1` | `50901` | 修正按应用分流误匹配问题，完善按会话归属清理与自动回落判断 |
+| `v5.9.1-compat.2-fix2` | `50902` | 路由与规则改为批量处理大幅提速，首页支持即时反馈防连点，增强双栈切换与备份恢复校验 |
+| `v5.9.1-compat.2-fix3` | `50903` | 新增无常驻心跳静默黑洞识别、双栈地址自动轮换、短时心跳自动复位与慢重试兜底 |
 
-Then switch Gradle from Maven Central to the composite build:
+---
 
-1. In `settings.gradle.kts`, uncomment the local-dev `includeBuild`:
+## 从源码构建与相关文档
 
-```kotlin
-// Local dev
-includeBuild("../core") {
-	dependencySubstitution {
-		substitute(module("com.wgtunnel:backend"))
-			.using(project(":backend"))
-		substitute(module("com.wgtunnel:backend-android"))
-			.using(project(":backend"))
-		substitute(module("com.wgtunnel:backend-android-jni"))
-			.using(project(":backend-android-jni"))
-		substitute(module("com.wgtunnel:hevtunnel"))
-			.using(project(":hevtunnel"))
-		substitute(module("com.wgtunnel:parser"))
-			.using(project(":parser"))
-	}
-}
-```
-
-2. Build from `android/`:
+构建环境需要 **JDK 21** 与对应 Android SDK，常用命令：
 
 ```sh
-./gradlew assembleDebug
+# 运行单元测试（当前共 58 项）
+./gradlew :app:testStandaloneDebugUnitTest
+
+# 构建独立发行包（需自备签名配置）
+./gradlew :app:assembleStandaloneRelease
+
+# 代码格式检查
+./gradlew formatCheck
 ```
 
-Please restore the commented `includeBuild` before opening a PR.
+如需联合本地 `core` 源码构建，请参考上游项目在同级目录放置 `wgtunnel/core` 并按需启用 `settings.gradle.kts` 中的本地依赖配置。更多早期兼容排查与验证记录见 [VECTOR_COMPAT_5.9.1_VALIDATION_CN.md](VECTOR_COMPAT_5.9.1_VALIDATION_CN.md) 与 `patches/` 目录。
 
-## Translation
+---
 
-Help translate WG Tunnel on [Crowdin](https://translate.wgtunnel.com/project/wgtunnel/invite?h=11b5b7bf2099293095775d4477320c772818907).
+## 上游项目与开源协议
 
-<!-- CROWDIN-CONTRIBUTORS-START -->
-<table>
-  <tbody>
-    <tr>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/zaneschepke"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/16294570/medium/965e75d46c8e69124d9ad93b6648d70a.jpg" />
-          <br />
-          <sub><b>Zane Schepke</b></sub>
-          <br />
-          <sub><b>(zaneschepke)</b></sub></a>
-        <br />
-        <sub><b>249913 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/martinellimarco"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17936585/medium/3e4a64d969fa19dca9cda5134eb75ace.png" />
-          <br />
-          <sub><b>Marco Martinelli</b></sub>
-          <br />
-          <sub><b>(martinellimarco)</b></sub></a>
-        <br />
-        <sub><b>4805 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/Pida88"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17799913/medium/ac2cec66927300857724bef7bd432cd3.jpg" />
-          <br />
-          <sub><b>Petr Sedl</b></sub>
-          <br />
-          <sub><b>(Pida88)</b></sub></a>
-        <br />
-        <sub><b>2211 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/Matthaiks"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/13139078/medium/27126ff13e6785d239e4cf1d47016adc.png" />
-          <br />
-          <sub><b>Matthaiks</b></sub></a>
-        <br />
-        <sub><b>2005 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/Surfoo"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/12385147/medium/2d69c468ab233ce1d371a4323309190e_default.png" />
-          <br />
-          <sub><b>Surfoo</b></sub></a>
-        <br />
-        <sub><b>1984 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/solokot"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/12939368/medium/23417b511371f5884018368baa1de8f3.jpg" />
-          <br />
-          <sub><b>solokot</b></sub></a>
-        <br />
-        <sub><b>1254 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/EvanTechDev"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17786633/medium/75db2d8a253d39f149683c270378d8c0.jpeg" />
-          <br />
-          <sub><b>Evan Huang</b></sub>
-          <br />
-          <sub><b>(EvanTechDev)</b></sub></a>
-        <br />
-        <sub><b>1120 words</b></sub>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/alis36"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17816977/medium/be84bd9763853d31c10c09f3708fb72b.jpeg" />
-          <br />
-          <sub><b>Ali Saeedi</b></sub>
-          <br />
-          <sub><b>(alis36)</b></sub></a>
-        <br />
-        <sub><b>1050 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/justcontributor"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/13442389/medium/a6e71d4e535abf3b6d5c954658a93c70.jpg" />
-          <br />
-          <sub><b>그냥기여자</b></sub>
-          <br />
-          <sub><b>(justcontributor)</b></sub></a>
-        <br />
-        <sub><b>965 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/LEDPixel"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17784119/medium/fb3350aedffaf9c73b3f9de283b92b3e_default.png" />
-          <br />
-          <sub><b>LEDPixel</b></sub></a>
-        <br />
-        <sub><b>950 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/cyanwolfg"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/15465504/medium/c294e2b66970ece817e0639c12319b48.png" />
-          <br />
-          <sub><b>CyanWolf</b></sub>
-          <br />
-          <sub><b>(cyanwolfg)</b></sub></a>
-        <br />
-        <sub><b>891 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/tehb29"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17950253/medium/73287160ada318e24dae684912e5f3d5.png" />
-          <br />
-          <sub><b>Den</b></sub>
-          <br />
-          <sub><b>(tehb29)</b></sub></a>
-        <br />
-        <sub><b>460 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/pixnet"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17785035/medium/ba0625fb3822f186f2a2892f443d5af9_default.png" />
-          <br />
-          <sub><b>pixnet</b></sub></a>
-        <br />
-        <sub><b>378 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/zlronron159"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/13014680/medium/54f9e03c69b4f779ba7ef0f6e2ea70c7.jpg" />
-          <br />
-          <sub><b>ron</b></sub>
-          <br />
-          <sub><b>(zlronron159)</b></sub></a>
-        <br />
-        <sub><b>320 words</b></sub>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/ppac"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/14481388/medium/a640e3856ebc6794ff424b663627bf6f.png" />
-          <br />
-          <sub><b>Philip</b></sub>
-          <br />
-          <sub><b>(ppac)</b></sub></a>
-        <br />
-        <sub><b>273 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/YuryKomar"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17782179/medium/687a5b3ebd16654bef045ab89c24d237_default.png" />
-          <br />
-          <sub><b>YuryKomar</b></sub></a>
-        <br />
-        <sub><b>271 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/TrainsLater"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17735369/medium/fb369833f9b67141e2823873bfbacde2_default.png" />
-          <br />
-          <sub><b>TrainsLater</b></sub></a>
-        <br />
-        <sub><b>265 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/georgybog"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/14779108/medium/da357a1603284460ec743f3c8cb51ba5.png" />
-          <br />
-          <sub><b>georgybog</b></sub></a>
-        <br />
-        <sub><b>257 words</b></sub>
-      </td>
-      <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/darbrzozo"><img alt="logo" style="width: 100px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17844297/medium/80791831ba4d2a563c6044832cd1a9e7.png" />
-          <br />
-          <sub><b>Dariusz</b></sub>
-          <br />
-          <sub><b>(darbrzozo)</b></sub></a>
-        <br />
-        <sub><b>125 words</b></sub>
-      </td>
-    </tr>
-  </tbody>
-</table>
-<!-- CROWDIN-CONTRIBUTORS-END -->
-
-## Acknowledgements
-
-Thank you to the following:
-
-- All of the users that have helped contribute to the project with ideas, translations, feedback, bug reports, testing, and donations.
-- [WireGuard](https://www.wireguard.com/) - Jason A. Donenfeld (https://github.com/WireGuard/wireguard-android)
-- [AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/) - Amnezia Team (https://github.com/amnezia-vpn/amneziawg-android)
-- [JetBrains](https://jetbrains.com) - For supporting open-source developers with free software licenses.
-
-## Contributing
-
-Any contributions in the form of feedback, issues, code, or translations are welcome and much
-appreciated!
-
-For PRs, please make sure to format before submitting.
-
-```sh
-./gradlew format
-```
-
-CI runs `./gradlew formatCheck`, which uses the same files and style as `format`. If that job fails, run `./gradlew format` and commit the result.
-
-If your PR requires [core](https://github.com/wgtunnel/core) changes, please link the associated PR. 
+- 上游项目：[WG Tunnel (`wgtunnel/android`)](https://github.com/wgtunnel/android) — Zane Schepke
+- 基础协议：[WireGuard](https://www.wireguard.com/)（Jason A. Donenfeld）、[AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/)（Amnezia Team）
+- 开源协议：沿用上游 [MIT License](LICENSE)
