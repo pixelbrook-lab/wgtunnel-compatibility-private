@@ -29,6 +29,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,11 @@ class KernelTunnelManager(
     private val monitoringSettingsRepository: MonitoringSettingsRepository,
     private val generalSettingRepository: GeneralSettingRepository,
 ) {
+    private data class TemporaryKeepaliveWindow(
+        val baselineHandshakeSec: Long,
+        val armedAtMs: Long,
+    )
+
     private data class RunningSession(
         val tunnel: Tunnel,
         val config: Config,
@@ -68,6 +74,8 @@ class KernelTunnelManager(
         val resources: KernelTunnelResources,
         val startedAtMs: Long,
         val tunnelDnsConfig: TunnelDnsConfig?,
+        val healthTracker: KernelHealthTracker,
+        val temporaryKeepalives: ConcurrentHashMap<String, TemporaryKeepaliveWindow>,
         val statsJob: Job,
         val networkJob: Job,
     )
@@ -78,6 +86,7 @@ class KernelTunnelManager(
         val statsEnabled: Boolean,
         val statsIntervalSec: Int,
         val showNotificationTransfer: Boolean,
+        val recoveryEnabled: Boolean,
     )
 
     private val mutex = Mutex()
@@ -245,8 +254,31 @@ class KernelTunnelManager(
                 TunnelTileRefresher.refresh(context)
                 serviceManager.startKernelTunnelForegroundService()
 
-                val statsJob = startStatsLoop(tunnel, wgBin, ifaceName, config, now)
-                val networkJob = startNetworkWatcher(wgBin, ifaceName, config, resolvedEndpoints)
+                val healthTracker = KernelHealthTracker()
+                val temporaryKeepalives = ConcurrentHashMap<String, TemporaryKeepaliveWindow>()
+                KernelTunnelPlanBuilder.peersWithoutConfiguredKeepalive(config).forEach { key ->
+                    temporaryKeepalives[key] =
+                        TemporaryKeepaliveWindow(baselineHandshakeSec = 0L, armedAtMs = now)
+                }
+                val statsJob =
+                    startStatsLoop(
+                        tunnel,
+                        wgBin,
+                        ifaceName,
+                        config,
+                        now,
+                        healthTracker,
+                        temporaryKeepalives,
+                    )
+                val networkJob =
+                    startNetworkWatcher(
+                        wgBin,
+                        ifaceName,
+                        config,
+                        resolvedEndpoints,
+                        healthTracker,
+                        temporaryKeepalives,
+                    )
                 currentSession =
                     RunningSession(
                         tunnel = tunnel,
@@ -255,6 +287,8 @@ class KernelTunnelManager(
                         resources = resources,
                         startedAtMs = now,
                         tunnelDnsConfig = tunnelDnsConfig,
+                        healthTracker = healthTracker,
+                        temporaryKeepalives = temporaryKeepalives,
                         statsJob = statsJob,
                         networkJob = networkJob,
                     )
@@ -504,10 +538,11 @@ class KernelTunnelManager(
 
     /**
      * 省电自适应状态采样循环：
-     * 1. 启动首次握手期内快速采样，并在握手后自动归零未配置 Keepalive 的临时保活，避免息屏唤醒 5G 基带；
-     * 2. 息屏状态（!screenOn）完全挂起，零 su 调用、零 CPU 唤醒，内核态隧道原生零拷贝维持转发；
+     * 1. 启动首次握手期及恢复重连期使用带基线时间戳的临时保活，完成新握手或超过 30 秒兜底立即归零；
+     * 2. 息屏状态（!screenOn）先清零任何未完结的临时保活后完全挂起，零 su 调用、零 CPU 唤醒；
      * 3. 亮屏且 WG 在前台时遵循用户配置的统计刷新频率；
-     * 4. 亮屏且 WG 在后台时，仅当开启通知栏流量显示才放宽至 15 秒采样，否则单次刷新后静默零轮询。
+     * 4. 亮屏且 WG 在后台时，开启通知栏流量显示或启用无缝恢复/DDNS 时按 15 秒低频采样；
+     * 5. 检测到单向发包无回包疑点或处于失败态时，临时将采样加速至 5 秒以便快速确认与自愈。
      */
     private fun startStatsLoop(
         tunnel: Tunnel,
@@ -515,19 +550,27 @@ class KernelTunnelManager(
         ifaceName: String,
         config: Config,
         startedAtMs: Long,
+        healthTracker: KernelHealthTracker,
+        temporaryKeepalives: ConcurrentHashMap<String, TemporaryKeepaliveWindow>,
     ): Job =
         applicationScope.launch(Dispatchers.IO) {
-            val pendingKeepaliveReset =
-                KernelTunnelPlanBuilder.peersWithoutConfiguredKeepalive(config).toMutableSet()
             var hasInitialHandshake = false
 
             // Finish bootstrapping each peer independently, regardless of UI polling settings.
             for (attempt in 0 until 8) {
                 if (!isActive) return@launch
-                val handshook =
-                    sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs, pendingKeepaliveReset)
-                hasInitialHandshake = hasInitialHandshake || handshook
-                if (hasInitialHandshake && pendingKeepaliveReset.isEmpty()) break
+                val res =
+                    sampleOnce(
+                        tunnel,
+                        wgBin,
+                        ifaceName,
+                        config,
+                        startedAtMs,
+                        healthTracker,
+                        temporaryKeepalives,
+                    )
+                hasInitialHandshake = hasInitialHandshake || res.hasHandshake
+                if (hasInitialHandshake && temporaryKeepalives.isEmpty()) break
                 delay(1_500L)
             }
             if (!hasInitialHandshake && isActive) {
@@ -535,14 +578,29 @@ class KernelTunnelManager(
                     startedAtMs + INITIAL_HANDSHAKE_GRACE_MS - System.currentTimeMillis()
                 if (graceRemaining > 0)
                     delay(graceRemaining.coerceAtMost(INITIAL_HANDSHAKE_GRACE_MS))
-                sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs)
+                sampleOnce(
+                    tunnel,
+                    wgBin,
+                    ifaceName,
+                    config,
+                    startedAtMs,
+                    healthTracker,
+                    temporaryKeepalives,
+                )
             }
-            if (pendingKeepaliveReset.isNotEmpty()) {
-                disableBootstrapKeepalive(wgBin, ifaceName, pendingKeepaliveReset)
-                launch {
-                    while (isActive && pendingKeepaliveReset.isNotEmpty()) {
-                        delay(30_000L)
-                        disableBootstrapKeepalive(wgBin, ifaceName, pendingKeepaliveReset)
+            if (temporaryKeepalives.isNotEmpty()) {
+                disableBootstrapKeepalive(wgBin, ifaceName, temporaryKeepalives, forceAll = true)
+            }
+            launch {
+                while (isActive) {
+                    delay(RECOVERY_KEEPALIVE_MAX_MS)
+                    if (temporaryKeepalives.isNotEmpty()) {
+                        disableBootstrapKeepalive(
+                            wgBin,
+                            ifaceName,
+                            temporaryKeepalives,
+                            forceAll = false,
+                        )
                     }
                 }
             }
@@ -552,44 +610,85 @@ class KernelTunnelManager(
                     appVisibilityObserver.isForeground,
                     monitoringSettingsRepository.flow,
                     generalSettingRepository.flow,
-                ) { interactive, foreground, monitoring, general ->
+                    activeTunnels,
+                ) { interactive, foreground, monitoring, general, activeMap ->
+                    val recovery =
+                        activeMap[tunnel.id]
+                            ?.tunnel
+                            ?.features
+                            ?.filterIsInstance<Tunnel.Feature.Recovery>()
+                            ?.firstOrNull()
+                    val recoveryEnabled =
+                        general.seamlessRecoveryEnabled || recovery?.dynamicDnsRecovery == true
                     PollPolicy(
                         screenOn = interactive,
                         appForeground = foreground,
                         statsEnabled = monitoring.tunnelStatisticsEnabled,
                         statsIntervalSec = monitoring.tunnelStatisticsPollInterval.coerceIn(1, 60),
                         showNotificationTransfer = general.isNotificationTransferEnabled,
+                        recoveryEnabled = recoveryEnabled,
                     )
                 }
                 .distinctUntilChanged()
                 .collectLatest { policy ->
-                    // 息屏后完全停止用户态轮询，零唤醒省电
-                    if (!policy.screenOn) return@collectLatest
+                    // 息屏后立即清理任何残留临时保活并停止用户态轮询，零唤醒省电
+                    if (!policy.screenOn) {
+                        if (temporaryKeepalives.isNotEmpty()) {
+                            disableBootstrapKeepalive(
+                                wgBin,
+                                ifaceName,
+                                temporaryKeepalives,
+                                forceAll = true,
+                            )
+                        }
+                        return@collectLatest
+                    }
 
                     // 亮屏或切回前台先即时刷新一次最新状态
-                    sampleOnce(tunnel, wgBin, ifaceName, config, startedAtMs)
-
-                    val intervalMs =
-                        when {
-                            policy.appForeground && policy.statsEnabled ->
-                                policy.statsIntervalSec * 1_000L
-                            !policy.appForeground && policy.showNotificationTransfer ->
-                                BACKGROUND_NOTIFICATION_POLL_MS
-                            else -> return@collectLatest
-                        }
-
-                    while (isActive) {
-                        delay(intervalMs)
+                    var lastResult =
                         sampleOnce(
                             tunnel,
                             wgBin,
                             ifaceName,
                             config,
                             startedAtMs,
+                            healthTracker,
+                            temporaryKeepalives,
                         )
+
+                    val baseIntervalMs =
+                        when {
+                            policy.appForeground && policy.statsEnabled ->
+                                policy.statsIntervalSec * 1_000L
+                            !policy.appForeground &&
+                                (policy.showNotificationTransfer || policy.recoveryEnabled) ->
+                                BACKGROUND_NOTIFICATION_POLL_MS
+                            else -> return@collectLatest
+                        }
+
+                    while (isActive) {
+                        val waitMs =
+                            if (lastResult.probingNeeded) minOf(baseIntervalMs, PROBING_POLL_MS)
+                            else baseIntervalMs
+                        delay(waitMs)
+                        lastResult =
+                            sampleOnce(
+                                tunnel,
+                                wgBin,
+                                ifaceName,
+                                config,
+                                startedAtMs,
+                                healthTracker,
+                                temporaryKeepalives,
+                            )
                     }
                 }
         }
+
+    private data class SampleResult(
+        val hasHandshake: Boolean,
+        val probingNeeded: Boolean,
+    )
 
     private fun sampleOnce(
         tunnel: Tunnel,
@@ -597,45 +696,59 @@ class KernelTunnelManager(
         ifaceName: String,
         config: Config,
         startedAtMs: Long,
-        pendingKeepaliveReset: MutableSet<String>? = null,
-    ): Boolean {
+        healthTracker: KernelHealthTracker,
+        temporaryKeepalives: ConcurrentHashMap<String, TemporaryKeepaliveWindow>,
+    ): SampleResult {
         return try {
-            val dump = runRootCommand("${shellArg(wgBin)} show ${shellArg(ifaceName)} dump")
+            val statDir = "/sys/class/net/$ifaceName/statistics"
+            val cmd =
+                "${shellArg(wgBin)} show ${shellArg(ifaceName)} dump && " +
+                    "printf '\\n${KernelTunnelPlanBuilder.IFSTATS_SEPARATOR}\\n' && " +
+                    "(cat $statDir/tx_packets $statDir/rx_packets $statDir/tx_errors $statDir/tx_dropped 2>/dev/null || true)"
+            val dump = runRootCommand(cmd)
             if (!dump.success) {
                 markStatsUnavailable(tunnel.id, ifaceName)
                 Timber.w("Kernel wg dump failed for %s: %s", ifaceName, dump.stderr)
-                return false
+                return SampleResult(hasHandshake = false, probingNeeded = true)
             }
             val nowMs = System.currentTimeMillis()
-            val nowSec = nowMs / 1000L
-            if (dump.stdout.lineSequence().count { it.isNotBlank() } < 2) {
+            val (wgDumpText, ifaceCounters) =
+                KernelTunnelPlanBuilder.splitStatsOutput(dump.stdout)
+            if (wgDumpText.lineSequence().count { it.isNotBlank() } < 2) {
                 markStatsUnavailable(tunnel.id, ifaceName)
-                return false
+                return SampleResult(hasHandshake = false, probingNeeded = true)
             }
-            val peers = KernelTunnelPlanBuilder.parseWgDump(dump.stdout, config.peers)
+            val peers = KernelTunnelPlanBuilder.parseWgDump(wgDumpText, config.peers)
 
-            pendingKeepaliveReset?.let { pending ->
-                val readyPeers =
-                    peers.filter { (it.lastHandshakeSeconds ?: 0L) > 0L }.map { it.publicKey }
-                disableBootstrapKeepalive(wgBin, ifaceName, pending, readyPeers)
+            if (temporaryKeepalives.isNotEmpty()) {
+                val peerHandshakes =
+                    peers.associate { it.publicKey.trim() to (it.lastHandshakeSeconds ?: 0L) }
+                disableBootstrapKeepalive(
+                    wgBin,
+                    ifaceName,
+                    temporaryKeepalives,
+                    peerHandshakes = peerHandshakes,
+                    nowMs = nowMs,
+                    forceAll = false,
+                )
             }
 
             val latestHandshake = peers.mapNotNull { it.lastHandshakeSeconds }.maxOrNull() ?: 0L
             val hasConfiguredKeepalive =
                 config.peers.any { (it.persistentKeepalive?.trim()?.toIntOrNull() ?: 0) > 0 }
-            val isHealthy =
-                when {
-                    latestHandshake <= 0L -> false
-                    hasConfiguredKeepalive -> (nowSec - latestHandshake) <= HANDSHAKE_HEALTHY_SEC
-                    // 未配置 Keepalive 的按需省电隧道：空闲超过 180s 不重握手属正常行为，保持在线状态
-                    else -> true
-                }
-            val transportState =
-                when {
-                    isHealthy -> Tunnel.State.Up.Healthy
-                    (nowMs - startedAtMs) < INITIAL_HANDSHAKE_GRACE_MS -> Tunnel.State.Starting
-                    else -> Tunnel.State.Up.HandshakeFailure
-                }
+            val decision =
+                healthTracker.evaluate(
+                    KernelHealthSample(
+                        nowMs = nowMs,
+                        startedAtMs = startedAtMs,
+                        latestHandshakeSec = latestHandshake,
+                        peerRxBytes = peers.sumOf { it.rxBytes ?: 0L },
+                        peerTxBytes = peers.sumOf { it.txBytes ?: 0L },
+                        ifaceCounters = ifaceCounters,
+                        hasConfiguredKeepalive = hasConfiguredKeepalive,
+                    ),
+                )
+            val transportState = decision.transportState
             val current = _activeTunnels.value[tunnel.id]
             if (current != null && current.interfaceName == ifaceName) {
                 val healthChanged = current.transportState != transportState
@@ -655,31 +768,42 @@ class KernelTunnelManager(
                     mapOf(tunnel.id to updated.copy(tunnel = live.tunnel))
                 }
             }
-            latestHandshake > 0L
+            SampleResult(
+                hasHandshake = latestHandshake > 0L,
+                probingNeeded = decision.probingNeeded,
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             markStatsUnavailable(tunnel.id, ifaceName)
             Timber.w(failure, "Kernel wg stats poll failed")
-            false
+            SampleResult(hasHandshake = false, probingNeeded = true)
         }
     }
 
     private fun disableBootstrapKeepalive(
         wgBin: String,
         ifaceName: String,
-        pending: MutableSet<String>,
-        peers: Collection<String> = pending.toList(),
+        temporaryKeepalives: ConcurrentHashMap<String, TemporaryKeepaliveWindow>,
+        peerHandshakes: Map<String, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis(),
+        forceAll: Boolean = false,
     ) {
-        for (key in peers) {
-            if (key !in pending) continue
+        val snapshot = temporaryKeepalives.entries.toList()
+        for ((key, window) in snapshot) {
+            val latestHandshake = peerHandshakes[key] ?: 0L
+            val handshook = latestHandshake > window.baselineHandshakeSec
+            val expired = (nowMs - window.armedAtMs) >= RECOVERY_KEEPALIVE_MAX_MS
+            if (!forceAll && !handshook && !expired) continue
             val reset = runCatching {
                 runRootCommand(
                     "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} persistent-keepalive 0",
                 )
             }
                 .getOrNull()
-            if (reset?.success == true) pending.remove(key)
+            if (reset?.success == true) {
+                temporaryKeepalives.remove(key, window)
+            }
         }
     }
 
@@ -698,6 +822,7 @@ class KernelTunnelManager(
         val restoreV6: Boolean,
         val recovery: Tunnel.Feature.Recovery?,
         val failed: Boolean,
+        val screenOn: Boolean,
     )
 
     private fun startNetworkWatcher(
@@ -705,6 +830,8 @@ class KernelTunnelManager(
         ifaceName: String,
         config: Config,
         initial: Map<Int, String>,
+        healthTracker: KernelHealthTracker,
+        temporaryKeepalives: ConcurrentHashMap<String, TemporaryKeepaliveWindow>,
     ): Job =
         applicationScope.launch(Dispatchers.IO) {
             val domainPeers =
@@ -715,12 +842,15 @@ class KernelTunnelManager(
                     else Triple(i, peer.publicKey.trim(), host to port)
                 }
             if (domainPeers.isEmpty()) return@launch
+            val onDemandKeys = KernelTunnelPlanBuilder.peersWithoutConfiguredKeepalive(config)
             val endpoints = initial.toMutableMap()
             var previous: EndpointPolicy? = null
             var retriedV6 = false
-            combine(networkMonitor.connectivityStateFlow.filterNotNull(), activeTunnels) {
-                    state,
-                    map ->
+            combine(
+                    networkMonitor.connectivityStateFlow.filterNotNull(),
+                    activeTunnels,
+                    screenOn,
+                ) { state, map, interactive ->
                     val active = map.values.firstOrNull()
                     val strategy = active?.tunnel?.ipStrategy as? Tunnel.IpStrategy.PreferIpv6
                     EndpointPolicy(
@@ -734,6 +864,7 @@ class KernelTunnelManager(
                             ?.filterIsInstance<Tunnel.Feature.Recovery>()
                             ?.firstOrNull(),
                         active?.isHandshakeFailure() == true,
+                        interactive,
                     )
                 }
                 .distinctUntilChanged()
@@ -746,7 +877,12 @@ class KernelTunnelManager(
                             last.networkKey != policy.networkKey ||
                             last.preferV6 != policy.preferV6 ||
                             !last.usable
-                    if (changed) retriedV6 = false
+                    if (changed) {
+                        retriedV6 = false
+                        if (last != null) {
+                            healthTracker.reset()
+                        }
+                    }
                     val ddns = policy.recovery?.dynamicDnsRecovery == true
                     val retry = policy.failed && policy.recovery?.seamlessRecovery == true
                     val restore =
@@ -765,8 +901,10 @@ class KernelTunnelManager(
                         val waitMs =
                             when {
                                 immediate -> if (restore) 15000L else 1000L
+                                !policy.screenOn -> break
                                 retry && attempts < 3 ->
                                     policy.recovery!!.bounceDelaySeconds.coerceAtLeast(5) * 1000L
+                                retry -> FAILED_SLOW_RETRY_MS
                                 ddns -> 120000L
                                 else -> break
                             }
@@ -775,22 +913,57 @@ class KernelTunnelManager(
                         attempts++
                         for ((index, key, hostPort) in domainPeers) {
                             try {
+                                val resolvedAll = InetAddress.getAllByName(hostPort.first)
+                                val v4List =
+                                    resolvedAll
+                                        .filterIsInstance<Inet4Address>()
+                                        .mapNotNull { it.hostAddress }
+                                val v6List =
+                                    resolvedAll
+                                        .filterIsInstance<Inet6Address>()
+                                        .mapNotNull { it.hostAddress }
                                 val addr =
-                                    resolveHostAddress(
-                                        hostPort.first,
-                                        policy.preferV6 &&
-                                            !policy.failed &&
-                                            (!retriedV6 || restore),
-                                    )
+                                    selectEndpointAddress(
+                                        currentEndpoint = endpoints[index],
+                                        v4Addresses = v4List,
+                                        v6Addresses = v6List,
+                                        preferV6 = policy.preferV6,
+                                        failed = policy.failed,
+                                        attempt = attempts,
+                                        forceRestoreV6 = restore,
+                                    ) ?: continue
                                 val ep =
                                     KernelTunnelPlanBuilder.formatEndpoint(addr, hostPort.second)
-                                if (ep == endpoints[index] && !retry) continue
-                                val result =
-                                    runRootCommand(
-                                        "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} endpoint ${shellArg(ep)}",
-                                    )
-                                if (result.success) endpoints[index] = ep
-                                else Timber.w("Endpoint refresh failed")
+                                val endpointChanged = ep != endpoints[index]
+                                if (!endpointChanged && !retry) continue
+                                val armTempKeepalive = key in onDemandKeys && (retry || endpointChanged)
+                                val cmd =
+                                    if (armTempKeepalive) {
+                                        "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} " +
+                                            "endpoint ${shellArg(ep)} persistent-keepalive ${KernelTunnelPlanBuilder.RECOVERY_HANDSHAKE_KEEPALIVE}"
+                                    } else {
+                                        "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} endpoint ${shellArg(ep)}"
+                                    }
+                                val result = runRootCommand(cmd)
+                                if (result.success) {
+                                    endpoints[index] = ep
+                                    if (armTempKeepalive) {
+                                        val baselineHandshake =
+                                            _activeTunnels.value.values
+                                                .firstOrNull { it.interfaceName == ifaceName }
+                                                ?.activeConfig
+                                                ?.peers
+                                                ?.firstOrNull { it.publicKey.trim() == key }
+                                                ?.lastHandshakeSeconds ?: 0L
+                                        temporaryKeepalives[key] =
+                                            TemporaryKeepaliveWindow(
+                                                baselineHandshakeSec = baselineHandshake,
+                                                armedAtMs = System.currentTimeMillis(),
+                                            )
+                                    }
+                                } else {
+                                    Timber.w("Endpoint refresh failed")
+                                }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
@@ -872,9 +1045,12 @@ class KernelTunnelManager(
     companion object {
         private const val PER_USER_RANGE = 100000
         private const val SDK_SANDBOX_UID_OFFSET = 10000
-        private const val HANDSHAKE_HEALTHY_SEC = 180L
-        private const val INITIAL_HANDSHAKE_GRACE_MS = 15_000L
+        private const val INITIAL_HANDSHAKE_GRACE_MS =
+            KernelHealthTracker.INITIAL_HANDSHAKE_GRACE_MS
         private const val BACKGROUND_NOTIFICATION_POLL_MS = 15_000L
+        private const val PROBING_POLL_MS = 5_000L
+        private const val RECOVERY_KEEPALIVE_MAX_MS = 30_000L
+        private const val FAILED_SLOW_RETRY_MS = 60_000L
         private const val COMMAND_TIMEOUT_SEC = 10L
     }
 }

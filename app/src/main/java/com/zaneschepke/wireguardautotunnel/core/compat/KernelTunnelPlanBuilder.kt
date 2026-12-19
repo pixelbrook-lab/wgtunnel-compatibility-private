@@ -55,11 +55,20 @@ data class KernelTunnelResources(
         get() = "WGKR_${id}_M"
 }
 
+data class KernelInterfaceCounters(
+    val txPackets: Long,
+    val rxPackets: Long,
+    val txErrors: Long,
+    val txDropped: Long,
+)
+
 object KernelTunnelPlanBuilder {
     const val FWMARK_MASK_HEX = "0x01000000"
     const val FWMARK_DEC = 0x01000000
     const val PREF_UID_INCLUDE = 12500
     const val BOOTSTRAP_HANDSHAKE_KEEPALIVE = 15
+    const val RECOVERY_HANDSHAKE_KEEPALIVE = 5
+    const val IFSTATS_SEPARATOR = "---IFSTATS---"
     const val DEFAULT_MTU_IPV4 = 1420
     const val DEFAULT_MTU_DUAL_STACK = 1280
     private const val APP_UID_MIN = 10000
@@ -514,5 +523,29 @@ object KernelTunnelPlanBuilder {
                 rxBytes = rxBytes,
             )
         }
+    }
+
+    fun parseInterfaceCounters(raw: String?): KernelInterfaceCounters? {
+        val values =
+            raw?.lineSequence()
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.mapNotNull { it.toLongOrNull() }
+                ?.toList()
+                ?.takeIf { it.size >= 4 && it.all { value -> value >= 0L } } ?: return null
+        return KernelInterfaceCounters(
+            txPackets = values[0],
+            rxPackets = values[1],
+            txErrors = values[2],
+            txDropped = values[3],
+        )
+    }
+
+    fun splitStatsOutput(stdout: String): Pair<String, KernelInterfaceCounters?> {
+        val index = stdout.indexOf(IFSTATS_SEPARATOR)
+        if (index < 0) return stdout to null
+        val dumpPart = stdout.substring(0, index).trimEnd('\r', '\n')
+        val statsPart = stdout.substring(index + IFSTATS_SEPARATOR.length)
+        return dumpPart to parseInterfaceCounters(statsPart)
     }
 }
