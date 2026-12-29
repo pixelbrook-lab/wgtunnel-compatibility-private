@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Защищать выбранные приложения при разрыве связи</string>
+    <string name="app_guard_detail">При потере маршрута по умолчанию в туннеле ядра прямые подключения выбранных приложений блокируются. Ручная остановка туннеля снимает защиту.</string>
+    <string name="app_guard_active">Защита активна. Без маршрута туннеля прямые подключения IPv4 и IPv6 заблокированы.</string>
+    <string name="app_guard_pending">Защита неактивна. Требуется туннель ядра со списком приложений и маршрутом по умолчанию.</string>
+    <string name="app_guard_held">Во время восстановления ранее выбранные приложения остаются под защитой.</string>
+    <string name="app_guard_error">Проверьте режим ядра, список приложений и права root. Отключите защиту для повторной очистки.</string>
+    <string name="app_guard_release">Отключить защиту и удалить правила</string>
+</resources>

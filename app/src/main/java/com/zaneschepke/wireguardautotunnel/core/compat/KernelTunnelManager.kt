@@ -72,6 +72,7 @@ class KernelTunnelManager(
         val config: Config,
         val mode: BackendMode.Vpn,
         val resources: KernelTunnelResources,
+        val routePlan: KernelTunnelRoutePlan,
         val startedAtMs: Long,
         val tunnelDnsConfig: TunnelDnsConfig?,
         val healthTracker: KernelHealthTracker,
@@ -92,6 +93,35 @@ class KernelTunnelManager(
     private val mutex = Mutex()
     private val resourceJournal =
         AtomicFile(File(context.noBackupFilesDir, "kernel-tunnel-session"))
+    private val appGuard =
+        GuardSession(File(context.noBackupFilesDir, "selected-app-routing")) { script ->
+            runRootCommand("sh -s", script).success
+        }
+    internal val guardStatus = appGuard.status
+
+    internal fun hasGuard() = appGuard.hasRecord()
+
+    internal suspend fun setAppProtection(enabled: Boolean) = mutex.withLock {
+        withContext(Dispatchers.IO + NonCancellable) {
+            if (!enabled) {
+                appGuard.release()
+                compatRepository.update { it.copy(protectSelectedApps = false) }
+            } else {
+                val plan = currentSession?.routePlan
+                if (plan != null) {
+                    require(SelectedAppGuard.eligible(plan))
+                    appGuard.arm(plan)
+                }
+                try {
+                    compatRepository.update { it.copy(protectSelectedApps = true) }
+                } catch (failure: Throwable) {
+                    if (plan != null) appGuard.release()
+                    throw failure
+                }
+            }
+        }
+    }
+
     private val _activeTunnels = MutableStateFlow<Map<Int, ActiveTunnel>>(emptyMap())
     val activeTunnels: StateFlow<Map<Int, ActiveTunnel>> = _activeTunnels.asStateFlow()
 
@@ -166,7 +196,14 @@ class KernelTunnelManager(
     fun hasPendingCleanup(): Boolean = resourceJournal.baseFile.exists()
 
     suspend fun recoverOrphanedSession(): Result<Unit> = mutex.withLock {
-        runCatching { if (currentSession == null) stopInternal() }
+        runCatching {
+            if (currentSession == null) {
+                withContext(Dispatchers.IO) { appGuard.reconcile() }
+                stopInternal(
+                    keepGuard = hasGuard() && compatRepository.current().protectSelectedApps,
+                )
+            }
+        }
     }
 
     fun checkEligibility(config: Config, outerConfig: Config?): KernelEligibility =
@@ -193,8 +230,8 @@ class KernelTunnelManager(
             screenOn.value =
                 context.getSystemService(PowerManager::class.java)?.isInteractive != false
 
-            // 清理旧会话或残留规则
-            stopInternal()
+            // Keep the last allowlist blocked while resolving a replacement endpoint.
+            stopInternal(keepGuard = compatSettings.protectSelectedApps)
 
             val config = mode.config
             val resolvedEndpoints = resolvePeerEndpoints(config, tunnel)
@@ -216,6 +253,15 @@ class KernelTunnelManager(
                         excludedUids = excludedUids,
                         fallbackDnsIpv4 = fallbackDns,
                     )
+                withContext(Dispatchers.IO + NonCancellable) {
+                    if (
+                        compatSettings.protectSelectedApps && SelectedAppGuard.eligible(routePlan)
+                    ) {
+                        appGuard.arm(routePlan)
+                    } else if (hasGuard()) {
+                        appGuard.release()
+                    }
+                }
                 val setupScript = KernelTunnelPlanBuilder.buildSetupScript(routePlan)
                 val setupResult =
                     withContext(Dispatchers.IO) { runRootCommand("sh -s", setupScript) }
@@ -285,6 +331,7 @@ class KernelTunnelManager(
                         config = config,
                         mode = mode,
                         resources = resources,
+                        routePlan = routePlan,
                         startedAtMs = now,
                         tunnelDnsConfig = tunnelDnsConfig,
                         healthTracker = healthTracker,
@@ -294,7 +341,7 @@ class KernelTunnelManager(
                     )
                 Timber.i("Kernel WireGuard started: tunnelId=%d iface=%s", tunnel.id, ifaceName)
             } catch (failure: Throwable) {
-                runCatching { stopInternal() }
+                runCatching { stopInternal(keepGuard = compatSettings.protectSelectedApps) }
                     .onFailure { cleanupFailure ->
                         failure.addSuppressed(cleanupFailure)
                         Timber.e(cleanupFailure, "Failed to roll back kernel tunnel startup")
@@ -315,7 +362,9 @@ class KernelTunnelManager(
         }
     }
 
-    suspend fun stopAll(): Result<Unit> = mutex.withLock { runCatching { stopInternal() } }
+    suspend fun stopAll(keepGuard: Boolean = false): Result<Unit> = mutex.withLock {
+        runCatching { stopInternal(keepGuard) }
+    }
 
     suspend fun updateTunnel(tunnel: Tunnel): Result<Unit> = mutex.withLock {
         runCatching {
@@ -329,7 +378,7 @@ class KernelTunnelManager(
         }
     }
 
-    private suspend fun stopInternal() =
+    private suspend fun stopInternal(keepGuard: Boolean = false) =
         withContext(NonCancellable) {
             val session = currentSession
             session?.statsJob?.cancel()
@@ -350,13 +399,21 @@ class KernelTunnelManager(
                     }
                     true
                 }
-            if (!removed && session == null && _activeTunnels.value.isEmpty()) return@withContext
+            val released = runCatching {
+                if (keepGuard) appGuard.hold()
+                else if (hasGuard()) withContext(Dispatchers.IO) { appGuard.release() }
+            }
+            if (!removed && session == null && _activeTunnels.value.isEmpty()) {
+                released.getOrThrow()
+                return@withContext
+            }
             currentSession = null
             session?.tunnel?.updateState(Tunnel.State.Down)
             _activeTunnels.value = emptyMap()
             runCatching { serviceManager.stopKernelTunnelForegroundService() }
                 .onFailure { Timber.w(it, "Could not stop kernel tunnel foreground service") }
             TunnelTileRefresher.refresh(context)
+            released.getOrThrow()
         }
 
     private fun readResourceJournal(): KernelTunnelResources? {
@@ -712,8 +769,7 @@ class KernelTunnelManager(
                 return SampleResult(hasHandshake = false, probingNeeded = true)
             }
             val nowMs = System.currentTimeMillis()
-            val (wgDumpText, ifaceCounters) =
-                KernelTunnelPlanBuilder.splitStatsOutput(dump.stdout)
+            val (wgDumpText, ifaceCounters) = KernelTunnelPlanBuilder.splitStatsOutput(dump.stdout)
             if (wgDumpText.lineSequence().count { it.isNotBlank() } < 2) {
                 markStatsUnavailable(tunnel.id, ifaceName)
                 return SampleResult(hasHandshake = false, probingNeeded = true)
@@ -721,8 +777,9 @@ class KernelTunnelManager(
             val peers = KernelTunnelPlanBuilder.parseWgDump(wgDumpText, config.peers)
 
             if (temporaryKeepalives.isNotEmpty()) {
-                val peerHandshakes =
-                    peers.associate { it.publicKey.trim() to (it.lastHandshakeSeconds ?: 0L) }
+                val peerHandshakes = peers.associate {
+                    it.publicKey.trim() to (it.lastHandshakeSeconds ?: 0L)
+                }
                 disableBootstrapKeepalive(
                     wgBin,
                     ifaceName,
@@ -915,13 +972,13 @@ class KernelTunnelManager(
                             try {
                                 val resolvedAll = InetAddress.getAllByName(hostPort.first)
                                 val v4List =
-                                    resolvedAll
-                                        .filterIsInstance<Inet4Address>()
-                                        .mapNotNull { it.hostAddress }
+                                    resolvedAll.filterIsInstance<Inet4Address>().mapNotNull {
+                                        it.hostAddress
+                                    }
                                 val v6List =
-                                    resolvedAll
-                                        .filterIsInstance<Inet6Address>()
-                                        .mapNotNull { it.hostAddress }
+                                    resolvedAll.filterIsInstance<Inet6Address>().mapNotNull {
+                                        it.hostAddress
+                                    }
                                 val addr =
                                     selectEndpointAddress(
                                         currentEndpoint = endpoints[index],
@@ -936,7 +993,8 @@ class KernelTunnelManager(
                                     KernelTunnelPlanBuilder.formatEndpoint(addr, hostPort.second)
                                 val endpointChanged = ep != endpoints[index]
                                 if (!endpointChanged && !retry) continue
-                                val armTempKeepalive = key in onDemandKeys && (retry || endpointChanged)
+                                val armTempKeepalive =
+                                    key in onDemandKeys && (retry || endpointChanged)
                                 val cmd =
                                     if (armTempKeepalive) {
                                         "${shellArg(wgBin)} set ${shellArg(ifaceName)} peer ${shellArg(key)} " +

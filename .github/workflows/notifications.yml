@@ -12,6 +12,8 @@ on:
 
 jobs:
   notify:
+    # Keep release notes in GitHub unless chat forwarding is explicitly enabled.
+    if: github.event_name != 'release' || vars.ENABLE_RELEASE_NOTIFICATIONS == 'true'
     runs-on: ubuntu-latest
     env:
       PROJECT_NAME: Android

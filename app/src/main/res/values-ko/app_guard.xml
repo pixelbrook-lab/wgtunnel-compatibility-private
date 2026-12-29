@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">연결이 끊기면 선택한 앱 보호</string>
+    <string name="app_guard_detail">커널 터널의 기본 경로가 사라지면 선택한 앱의 직접 연결을 차단합니다. 터널을 수동으로 중지하면 보호가 해제됩니다.</string>
+    <string name="app_guard_active">보호 중입니다. 터널 경로가 없으면 IPv4 및 IPv6 직접 연결을 차단합니다.</string>
+    <string name="app_guard_pending">보호가 꺼져 있습니다. 앱을 선택하고 기본 경로가 있는 커널 터널을 사용하세요.</string>
+    <string name="app_guard_held">복구 중에도 이전에 선택한 앱을 보호합니다.</string>
+    <string name="app_guard_error">커널 모드, 앱 목록 및 루트 권한을 확인하세요. 보호를 끄면 규칙 삭제를 다시 시도합니다.</string>
+    <string name="app_guard_release">보호 끄기 및 규칙 삭제</string>
+</resources>

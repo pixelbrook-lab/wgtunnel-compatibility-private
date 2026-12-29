@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Protéger les applications sélectionnées en cas de coupure</string>
+    <string name="app_guard_detail">Si la route par défaut du tunnel noyau disparaît, les connexions directes des applications choisies sont bloquées. Un arrêt manuel désactive la protection.</string>
+    <string name="app_guard_active">Protection active. Sans route du tunnel, les connexions directes IPv4 et IPv6 sont bloquées.</string>
+    <string name="app_guard_pending">Protection inactive. Un tunnel noyau avec sélection des applications et route par défaut est requis.</string>
+    <string name="app_guard_held">La sélection précédente reste protégée pendant la reconnexion.</string>
+    <string name="app_guard_error">Vérifiez le mode noyau, la sélection et les droits root. Désactivez la protection pour réessayer le nettoyage.</string>
+    <string name="app_guard_release">Désactiver la protection et supprimer les règles</string>
+</resources>

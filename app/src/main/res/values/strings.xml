@@ -885,4 +885,11 @@
     <string name="vpn_kernel_fallback">Kernel startup failed. Using Android VPN.</string>
     <string name="entry_load_failed">Could not load the entry tunnel. Check its configuration.</string>
     <string name="tunnel_unconfirmed">No recent status</string>
+    <string name="app_guard_title">Protect selected apps on disconnect</string>
+    <string name="app_guard_detail">For selected apps on a full-route kernel tunnel. If the route disappears, block direct connections until recovery. Stopping the tunnel yourself releases the block.</string>
+    <string name="app_guard_active">Active for selected apps. A missing tunnel route blocks their IPv4 and IPv6 traffic. Stopping the tunnel releases protection.</string>
+    <string name="app_guard_pending">Waiting for a compatible kernel tunnel with an explicit app list and default routes. Protection is inactive.</string>
+    <string name="app_guard_held">The previous app list stays protected while the tunnel recovers. Turn off protection to allow direct connections.</string>
+    <string name="app_guard_error">Check the kernel mode and selected app list. Some rules may remain. Turn off protection to retry cleanup.</string>
+    <string name="app_guard_release">Turn off protection and clear its rules</string>
 </resources>

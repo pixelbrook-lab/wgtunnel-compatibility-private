@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Proteger aplicações selecionadas em caso de falha</string>
+    <string name="app_guard_detail">Se a rota predefinida do túnel do kernel desaparecer, as ligações diretas das aplicações selecionadas serão bloqueadas. Parar o túnel manualmente remove a proteção.</string>
+    <string name="app_guard_active">Proteção ativa. Sem rota do túnel, as ligações diretas IPv4 e IPv6 são bloqueadas.</string>
+    <string name="app_guard_pending">Proteção inativa. É necessário um túnel do kernel com aplicações selecionadas e rota predefinida.</string>
+    <string name="app_guard_held">A seleção anterior continua protegida durante a recuperação.</string>
+    <string name="app_guard_error">Verifique o modo do kernel, a lista e as permissões de root. Desative a proteção para repetir a limpeza.</string>
+    <string name="app_guard_release">Desativar proteção e remover regras</string>
+</resources>

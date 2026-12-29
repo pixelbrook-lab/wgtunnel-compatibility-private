@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">არჩეული აპების დაცვა კავშირის გაწყვეტისას</string>
+    <string name="app_guard_detail">თუ ბირთვის გვირაბის ნაგულისხმევი მარშრუტი გაქრა, არჩეული აპების პირდაპირი კავშირები დაიბლოკება. გვირაბის ხელით გაჩერება დაცვას გამორთავს.</string>
+    <string name="app_guard_active">დაცვა ჩართულია. გვირაბის მარშრუტის გარეშე IPv4 და IPv6 პირდაპირი კავშირები იბლოკება.</string>
+    <string name="app_guard_pending">დაცვა გამორთულია. საჭიროა ბირთვის გვირაბი აპების სიითა და ნაგულისხმევი მარშრუტით.</string>
+    <string name="app_guard_held">აღდგენისას ადრე არჩეული აპები დაცული რჩება.</string>
+    <string name="app_guard_error">შეამოწმეთ ბირთვის რეჟიმი, აპების სია და root უფლებები. ხელახლა გასაწმენდად გამორთეთ დაცვა.</string>
+    <string name="app_guard_release">დაცვის გამორთვა და წესების წაშლა</string>
+</resources>

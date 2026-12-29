@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Захищати вибрані програми в разі розриву зв’язку</string>
+    <string name="app_guard_detail">Якщо зникає типовий маршрут тунелю ядра, прямі з’єднання вибраних програм блокуються. Ручна зупинка тунелю вимикає захист.</string>
+    <string name="app_guard_active">Захист активний. Без маршруту тунелю прямі з’єднання IPv4 та IPv6 заблоковано.</string>
+    <string name="app_guard_pending">Захист неактивний. Потрібен тунель ядра зі списком програм і типовим маршрутом.</string>
+    <string name="app_guard_held">Під час відновлення попередньо вибрані програми залишаються захищеними.</string>
+    <string name="app_guard_error">Перевірте режим ядра, список програм і права root. Вимкніть захист для повторного очищення.</string>
+    <string name="app_guard_release">Вимкнути захист і видалити правила</string>
+</resources>

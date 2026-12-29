@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Bağlantı kesilince seçilen uygulamaları koru</string>
+    <string name="app_guard_detail">Çekirdek tünelinin varsayılan rotası kaybolursa seçilen uygulamaların doğrudan bağlantıları engellenir. Tüneli elle durdurmak korumayı kaldırır.</string>
+    <string name="app_guard_active">Koruma etkin. Tünel rotası yoksa doğrudan IPv4 ve IPv6 bağlantıları engellenir.</string>
+    <string name="app_guard_pending">Koruma devre dışı. Uygulama listesi ve varsayılan rotası olan bir çekirdek tüneli gerekir.</string>
+    <string name="app_guard_held">Kurtarma sırasında önceki uygulama seçimi korunur.</string>
+    <string name="app_guard_error">Çekirdek modunu, uygulama listesini ve root izinlerini kontrol edin. Temizliği yeniden denemek için korumayı kapatın.</string>
+    <string name="app_guard_release">Korumayı kapat ve kuralları temizle</string>
+</resources>

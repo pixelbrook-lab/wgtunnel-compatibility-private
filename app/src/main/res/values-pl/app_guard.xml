@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Chroń wybrane aplikacje po utracie połączenia</string>
+    <string name="app_guard_detail">Gdy znika domyślna trasa tunelu jądra, bezpośrednie połączenia wybranych aplikacji są blokowane. Ręczne zatrzymanie tunelu wyłącza ochronę.</string>
+    <string name="app_guard_active">Ochrona aktywna. Bez trasy tunelu bezpośrednie połączenia IPv4 i IPv6 są blokowane.</string>
+    <string name="app_guard_pending">Ochrona nieaktywna. Wymagany jest tunel jądra z listą aplikacji i trasą domyślną.</string>
+    <string name="app_guard_held">Podczas odzyskiwania połączenia wcześniej wybrane aplikacje są nadal chronione.</string>
+    <string name="app_guard_error">Sprawdź tryb jądra, listę aplikacji i uprawnienia root. Wyłącz ochronę, aby ponowić czyszczenie.</string>
+    <string name="app_guard_release">Wyłącz ochronę i usuń reguły</string>
+</resources>

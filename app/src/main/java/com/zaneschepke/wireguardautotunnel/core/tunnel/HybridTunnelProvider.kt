@@ -89,7 +89,8 @@ class HybridTunnelProvider(
             publishStatus()
             val failure = started.exceptionOrNull() ?: return Result.success(true)
             if (failure is CancellationException) throw failure
-            if (kernelManager.hasPendingCleanup()) return Result.failure(failure)
+            if (kernelManager.hasPendingCleanup() || kernelManager.hasGuard())
+                return Result.failure(failure)
 
             Timber.w(
                 "Kernel WireGuard could not start for tunnel %d (%s); checking ordinary VPN fallback",
@@ -122,7 +123,8 @@ class HybridTunnelProvider(
         val result =
             when {
                 kernelManager.isActive(tunnelId) -> kernelManager.stop(tunnelId)
-                !kernelManager.hasActiveTunnel() && kernelManager.hasPendingCleanup() -> {
+                !kernelManager.hasActiveTunnel() &&
+                    (kernelManager.hasPendingCleanup() || kernelManager.hasGuard()) -> {
                     val stopped = kernelManager.stopAll()
                     if (
                         stopped.isFailure || tunnelId !in delegate.backendStatus.value.activeTunnels
@@ -136,8 +138,10 @@ class HybridTunnelProvider(
         return result
     }
 
-    override suspend fun stopActiveTunnels(): Result<Unit> {
-        val kernelResult = kernelManager.stopAll()
+    override suspend fun stopActiveTunnels(): Result<Unit> = stopForReplacement(false)
+
+    internal suspend fun stopForReplacement(keepGuard: Boolean): Result<Unit> {
+        val kernelResult = kernelManager.stopAll(keepGuard)
         val delegateResult = delegate.stopActiveTunnels()
         publishStatus()
         return if (kernelResult.isFailure) kernelResult else delegateResult

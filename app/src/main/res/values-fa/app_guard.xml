@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">محافظت از برنامه‌های منتخب هنگام قطع اتصال</string>
+    <string name="app_guard_detail">با حذف مسیر پیش‌فرض تونل هسته، اتصال مستقیم برنامه‌های منتخب مسدود می‌شود. توقف دستی تونل محافظت را غیرفعال می‌کند.</string>
+    <string name="app_guard_active">محافظت فعال است. بدون مسیر تونل، اتصال مستقیم IPv4 و IPv6 مسدود است.</string>
+    <string name="app_guard_pending">محافظت غیرفعال است. تونل هسته با فهرست برنامه‌ها و مسیر پیش‌فرض لازم است.</string>
+    <string name="app_guard_held">هنگام بازیابی، محافظت از برنامه‌های انتخاب‌شدهٔ قبلی ادامه دارد.</string>
+    <string name="app_guard_error">حالت هسته، فهرست برنامه‌ها و دسترسی روت را بررسی کنید. برای پاک‌سازی دوباره، محافظت را خاموش کنید.</string>
+    <string name="app_guard_release">خاموش کردن محافظت و پاک کردن قوانین</string>
+</resources>

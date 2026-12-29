@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">کنکشن منقطع ہونے پر منتخب ایپس کی حفاظت کریں</string>
+    <string name="app_guard_detail">کرنل ٹنل کا طے شدہ راستہ ختم ہونے پر منتخب ایپس کے براہ راست کنکشن مسدود ہو جاتے ہیں۔ ٹنل کو دستی طور پر روکنے سے حفاظت بند ہو جاتی ہے۔</string>
+    <string name="app_guard_active">حفاظت فعال ہے۔ ٹنل کا راستہ نہ ہونے پر براہ راست IPv4 اور IPv6 کنکشن مسدود ہیں۔</string>
+    <string name="app_guard_pending">حفاظت غیر فعال ہے۔ ایپس کی فہرست اور طے شدہ راستے والی کرنل ٹنل درکار ہے۔</string>
+    <string name="app_guard_held">بحالی کے دوران پہلے منتخب کی گئی ایپس محفوظ رہیں گی۔</string>
+    <string name="app_guard_error">کرنل موڈ، ایپس کی فہرست اور روٹ اجازتیں چیک کریں۔ صفائی دوبارہ کرنے کے لیے حفاظت بند کریں۔</string>
+    <string name="app_guard_release">حفاظت بند کریں اور قواعد ہٹائیں</string>
+</resources>

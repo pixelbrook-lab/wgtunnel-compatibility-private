@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Babestu hautatutako aplikazioak deskonektatzean</string>
+    <string name="app_guard_detail">Kernelaren tunelaren bide lehenetsia galtzean, hautatutako aplikazioen zuzeneko konexioak blokeatzen dira. Tunela eskuz gelditzean babesa kentzen da.</string>
+    <string name="app_guard_active">Babesa aktibo dago. Tunelaren biderik gabe IPv4 eta IPv6 zuzeneko konexioak blokeatzen dira.</string>
+    <string name="app_guard_pending">Babesa ez dago aktibo. Aplikazioen zerrenda eta bide lehenetsia dituen kernelaren tunela behar da.</string>
+    <string name="app_guard_held">Berreskuratu bitartean aurrez hautatutako aplikazioak babestuta daude.</string>
+    <string name="app_guard_error">Egiaztatu kernel modua, aplikazioen zerrenda eta root baimenak. Desaktibatu babesa berriro garbitzeko.</string>
+    <string name="app_guard_release">Desaktibatu babesa eta kendu arauak</string>
+</resources>

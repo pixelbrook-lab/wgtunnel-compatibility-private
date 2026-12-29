@@ -22,7 +22,7 @@ class KernelTunnelPlanBuilderTest {
             `interface` =
                 InterfaceSection(
                     privateKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
-                    address = "10.66.66.2/32",
+                    address = "192.0.2.2/32",
                     dns = "1.1.1.1, 8.8.8.8",
                     mtu = 1420,
                 ),
@@ -81,7 +81,7 @@ class KernelTunnelPlanBuilderTest {
                 excludedUids = emptyList(),
             )
         val script = KernelTunnelPlanBuilder.buildSetupScript(plan)
-        assertTrue(script.contains("ip -4 addr add 10.66.66.2/32 dev rmnet_data9"))
+        assertTrue(script.contains("ip -4 addr add 192.0.2.2/32 dev rmnet_data9"))
         val table = resources.routeTable
         assertTrue(script.contains("ip -4 route replace default dev rmnet_data9 table $table"))
         assertTrue(
@@ -97,7 +97,7 @@ class KernelTunnelPlanBuilderTest {
         assertTrue(script.contains("ip -6 route replace unreachable default table $table"))
         assertTrue(
             script.contains(
-                "-A ${resources.postChain} -o rmnet_data9 -j SNAT --to-source 10.66.66.2",
+                "-A ${resources.postChain} -o rmnet_data9 -j SNAT --to-source 192.0.2.2",
             ),
         )
         assertTrue(

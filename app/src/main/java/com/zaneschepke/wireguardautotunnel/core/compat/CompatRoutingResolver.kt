@@ -55,6 +55,7 @@ data class CompatSettings(
     val excludeCompatAppsFromTunnel: Boolean = true,
     val kernelStealthTunnelEnabled: Boolean = false,
     val kernelInterfaceName: String = DEFAULT_KERNEL_INTERFACE_NAME,
+    val protectSelectedApps: Boolean = false,
     val appRules: Map<String, CompatAppRule> = emptyMap(),
 ) {
     internal fun preferContinuousForAll(): CompatSettings =

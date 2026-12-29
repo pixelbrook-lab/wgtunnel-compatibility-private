@@ -46,6 +46,7 @@ import com.zaneschepke.wireguardautotunnel.core.compat.CompatModeCoordinator
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatPausePhase
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatSettings
 import com.zaneschepke.wireguardautotunnel.core.compat.EffectiveAppMode
+import com.zaneschepke.wireguardautotunnel.core.compat.GuardStatus
 import com.zaneschepke.wireguardautotunnel.core.compat.MonitorTier
 import com.zaneschepke.wireguardautotunnel.core.compat.PauseBackgroundGuard
 import com.zaneschepke.wireguardautotunnel.core.compat.XposedConnectionIssue
@@ -85,6 +86,8 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
     val settings = runtime.settings
     val caps = runtime.capabilities
     val plan = runtime.plan
+    val protection by viewModel.guardStatus.collectAsStateWithLifecycle()
+    val changeFailed by viewModel.guardFailed.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
@@ -272,6 +275,38 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
                 enabled = settings.kernelStealthTunnelEnabled,
                 onClick = { sheet = "kernel_iface" },
             )
+            val protectionMessage =
+                when {
+                    changeFailed || protection == GuardStatus.ERROR -> R.string.app_guard_error
+                    protection == GuardStatus.HELD -> R.string.app_guard_held
+                    protection == GuardStatus.ACTIVE -> R.string.app_guard_active
+                    settings.protectSelectedApps -> R.string.app_guard_pending
+                    else -> R.string.app_guard_detail
+                }
+            val canChange =
+                settings.kernelStealthTunnelEnabled ||
+                    settings.protectSelectedApps ||
+                    protection != GuardStatus.OFF
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.Security, null) },
+                title = stringResource(R.string.app_guard_title),
+                description = { DescriptionText(stringResource(protectionMessage)) },
+                enabled = canChange,
+                onClick = { viewModel.updateProtection(!settings.protectSelectedApps) },
+                trailing = {
+                    ThemedSwitch(
+                        checked = settings.protectSelectedApps,
+                        onClick = { viewModel.updateProtection(it) },
+                        enabled = canChange,
+                    )
+                },
+            )
+            if (protection == GuardStatus.HELD || protection == GuardStatus.ERROR || changeFailed) {
+                SurfaceRow(
+                    title = stringResource(R.string.app_guard_release),
+                    onClick = { viewModel.updateProtection(false) },
+                )
+            }
         }
         item {
             GroupLabel(

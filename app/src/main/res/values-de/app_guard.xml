@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Ausgewählte Apps bei Verbindungsabbruch schützen</string>
+    <string name="app_guard_detail">Fehlt die Standardroute des Kerneltunnels, werden direkte Verbindungen der ausgewählten Apps blockiert. Manuelles Stoppen hebt den Schutz auf.</string>
+    <string name="app_guard_active">Schutz aktiv. Ohne Tunnelroute sind direkte IPv4- und IPv6-Verbindungen gesperrt.</string>
+    <string name="app_guard_pending">Inaktiv. Ein Kerneltunnel mit App-Auswahl und Standardroute wird benötigt.</string>
+    <string name="app_guard_held">Die bisherige App-Auswahl bleibt während der Wiederherstellung geschützt.</string>
+    <string name="app_guard_error">Kernelmodus, App-Auswahl und Root-Rechte prüfen. Schutz zum erneuten Bereinigen ausschalten.</string>
+    <string name="app_guard_release">Schutz ausschalten und Regeln entfernen</string>
+</resources>

@@ -73,3 +73,22 @@ app/release/output.json
 /.kotlin/
 /app/keystore/
 /.env
+
+# Signing material and local backups, including renamed copies
+*.jks.*
+*.keystore.*
+*.p12
+*.p12.*
+*.pfx
+*.pfx.*
+*.dpapi
+*.bak
+*.bak.*
+*.key
+*.pem
+*.idsig
+release-signing.json
+private-signing/
+restore-code.txt
+device-backup-code.txt
+wgtunnel-backup-*.zip

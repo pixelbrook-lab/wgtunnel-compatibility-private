@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Lindungi aplikasi terpilih saat koneksi terputus</string>
+    <string name="app_guard_detail">Jika rute default terowongan kernel hilang, koneksi langsung aplikasi terpilih diblokir. Menghentikan terowongan secara manual akan menonaktifkan perlindungan.</string>
+    <string name="app_guard_active">Perlindungan aktif. Koneksi langsung IPv4 dan IPv6 diblokir jika rute terowongan hilang.</string>
+    <string name="app_guard_pending">Perlindungan tidak aktif. Diperlukan terowongan kernel dengan daftar aplikasi dan rute default.</string>
+    <string name="app_guard_held">Aplikasi yang dipilih sebelumnya tetap terlindungi selama pemulihan.</string>
+    <string name="app_guard_error">Periksa mode kernel, daftar aplikasi, dan izin root. Nonaktifkan perlindungan untuk mencoba membersihkan lagi.</string>
+    <string name="app_guard_release">Nonaktifkan perlindungan dan hapus aturan</string>
+</resources>

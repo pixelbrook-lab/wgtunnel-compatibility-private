@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Kaitse valitud rakendusi ühenduse katkemisel</string>
+    <string name="app_guard_detail">Kui tuumatunneli vaikemarsruut kaob, blokeeritakse valitud rakenduste otseühendused. Tunneli käsitsi peatamine lõpetab kaitse.</string>
+    <string name="app_guard_active">Kaitse on aktiivne. Tunneli marsruudi puudumisel on IPv4 ja IPv6 otseühendused blokeeritud.</string>
+    <string name="app_guard_pending">Kaitse on väljas. Vaja on valitud rakenduste ja vaikemarsruudiga tuumatunnelit.</string>
+    <string name="app_guard_held">Ühenduse taastamisel jäävad varem valitud rakendused kaitstuks.</string>
+    <string name="app_guard_error">Kontrolli tuumarežiimi, rakenduste loendit ja juurõigusi. Uuesti puhastamiseks lülita kaitse välja.</string>
+    <string name="app_guard_release">Lülita kaitse välja ja eemalda reeglid</string>
+</resources>

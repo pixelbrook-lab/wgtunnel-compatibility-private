@@ -6,9 +6,12 @@ import com.zaneschepke.wireguardautotunnel.core.compat.CompatModeRepository
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatMonitorOrchestrator
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatRuntimeState
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatSettings
+import com.zaneschepke.wireguardautotunnel.core.compat.KernelTunnelManager
 import com.zaneschepke.wireguardautotunnel.core.compat.XposedCompatBridge
 import com.zaneschepke.wireguardautotunnel.domain.model.InstalledPackage
 import com.zaneschepke.wireguardautotunnel.domain.repository.InstalledPackageRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.viewmodel.orbitContainer
@@ -24,6 +27,7 @@ class CompatModeViewModel(
     private val monitors: CompatMonitorOrchestrator,
     private val bridge: XposedCompatBridge,
     packages: InstalledPackageRepository,
+    private val kernel: KernelTunnelManager,
 ) : OrbitContainerHost<CompatModeUiState, CompatModeUiState, Nothing>, ViewModel() {
     override val container =
         orbitContainer<CompatModeUiState, Nothing>(CompatModeUiState()) {
@@ -37,6 +41,20 @@ class CompatModeViewModel(
 
     fun update(transform: (CompatSettings) -> CompatSettings) = intent {
         repository.update(transform)
+    }
+
+    internal val guardStatus = kernel.guardStatus
+    internal val guardFailed = MutableStateFlow(false)
+
+    fun updateProtection(enabled: Boolean) = intent {
+        try {
+            kernel.setAppProtection(enabled)
+            guardFailed.value = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            guardFailed.value = true
+        }
     }
 
     fun requestRoot() = intent { monitors.requestRoot() }

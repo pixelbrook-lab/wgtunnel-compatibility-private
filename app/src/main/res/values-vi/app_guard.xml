@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Bảo vệ ứng dụng đã chọn khi mất kết nối</string>
+    <string name="app_guard_detail">Khi mất tuyến mặc định của đường hầm nhân, kết nối trực tiếp của ứng dụng đã chọn sẽ bị chặn. Dừng đường hầm thủ công sẽ tắt bảo vệ.</string>
+    <string name="app_guard_active">Đang bảo vệ. Khi mất tuyến đường hầm, kết nối trực tiếp IPv4 và IPv6 sẽ bị chặn.</string>
+    <string name="app_guard_pending">Chưa bảo vệ. Cần đường hầm nhân có danh sách ứng dụng và tuyến mặc định.</string>
+    <string name="app_guard_held">Các ứng dụng đã chọn trước đó vẫn được bảo vệ trong khi kết nối lại.</string>
+    <string name="app_guard_error">Kiểm tra chế độ nhân, danh sách ứng dụng và quyền root. Tắt bảo vệ để thử dọn lại.</string>
+    <string name="app_guard_release">Tắt bảo vệ và xóa quy tắc</string>
+</resources>

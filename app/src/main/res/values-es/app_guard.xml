@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Proteger las aplicaciones elegidas al perder la conexión</string>
+    <string name="app_guard_detail">Si se pierde la ruta predeterminada del túnel del núcleo, se bloquean las conexiones directas de las aplicaciones elegidas. Al detener el túnel manualmente se desactiva la protección.</string>
+    <string name="app_guard_active">Protección activa. Sin ruta del túnel se bloquean las conexiones directas IPv4 e IPv6.</string>
+    <string name="app_guard_pending">Protección inactiva. Se necesita un túnel del núcleo con aplicaciones elegidas y ruta predeterminada.</string>
+    <string name="app_guard_held">La selección anterior sigue protegida durante la reconexión.</string>
+    <string name="app_guard_error">Comprueba el modo del núcleo, la lista y el acceso root. Desactiva la protección para reintentar la limpieza.</string>
+    <string name="app_guard_release">Desactivar la protección y eliminar las reglas</string>
+</resources>

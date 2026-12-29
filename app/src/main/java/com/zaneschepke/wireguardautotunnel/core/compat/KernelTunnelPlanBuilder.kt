@@ -20,6 +20,7 @@ data class KernelTunnelRoutePlan(
     val mtu: Int,
     val dnsIpv4: String?,
     val tunnelUidRanges: List<IntRange>,
+    val explicitAllowlist: Boolean = false,
 ) {
     val hasIpv6Route: Boolean
         get() = ipv6Addresses.isNotEmpty() && ipv6AllowedIps.isNotEmpty()
@@ -276,6 +277,7 @@ object KernelTunnelPlanBuilder {
             ipv6AllowedIps = ipv6Allowed,
             mtu = mtu,
             dnsIpv4 = dnsIpv4,
+            explicitAllowlist = iface.allIncludedApps.isNotEmpty(),
             tunnelUidRanges =
                 if (iface.allIncludedApps.isNotEmpty()) mergeUidRanges(includedUids)
                 else appUidRangesExcluding(excludedUids),

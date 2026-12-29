@@ -439,7 +439,11 @@ class TunnelCoordinator(
         if (
             stopExisting &&
                 backendStatus.value.activeTunnels.isNotEmpty() &&
-                !stopActiveTunnelsInternal(source, persistLastActive = false)
+                !stopActiveTunnelsInternal(
+                    source,
+                    persistLastActive = false,
+                    keepGuard = kernelMode != null && plan.compat.protectSelectedApps,
+                )
         )
             return
 
@@ -556,8 +560,8 @@ class TunnelCoordinator(
                 return@withLock
             }
         }
-        if (!stopActiveTunnelsInternal(TunnelActionSource.USER, persistLastActive = false))
-            return@withLock
+        val keepGuard = starts.any { it.second.useKernel && it.second.compat.protectSelectedApps }
+        if (!stopActiveTunnelsInternal(TunnelActionSource.USER, false, keepGuard)) return@withLock
         starts.forEach { (config, plan) ->
             startTunnelInternal(config, TunnelActionSource.USER, prepared = plan)
         }
@@ -642,10 +646,14 @@ class TunnelCoordinator(
     private suspend fun stopActiveTunnelsInternal(
         source: TunnelActionSource = TunnelActionSource.USER,
         persistLastActive: Boolean,
+        keepGuard: Boolean = false,
     ): Boolean {
         val active = tunnelProvider.backendStatus.value.activeTunnels
 
-        val failure = tunnelProvider.stopActiveTunnels().exceptionOrNull()
+        val stopped =
+            if (keepGuard && hybridProvider != null) hybridProvider.stopForReplacement(true)
+            else tunnelProvider.stopActiveTunnels()
+        val failure = stopped.exceptionOrNull()
         if (failure != null) {
             if (failure is CancellationException) throw failure
             Timber.e(failure)

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Chrániť vybrané aplikácie pri odpojení</string>
+    <string name="app_guard_detail">Ak zmizne predvolená trasa tunela jadra, priame pripojenia vybraných aplikácií sa zablokujú. Ručné zastavenie tunela vypne ochranu.</string>
+    <string name="app_guard_active">Ochrana je aktívna. Bez trasy tunela sa blokujú priame spojenia IPv4 a IPv6.</string>
+    <string name="app_guard_pending">Ochrana nie je aktívna. Je potrebný tunel jadra s výberom aplikácií a predvolenou trasou.</string>
+    <string name="app_guard_held">Počas obnovy zostávajú predtým vybrané aplikácie chránené.</string>
+    <string name="app_guard_error">Skontrolujte režim jadra, zoznam aplikácií a oprávnenia root. Vypnutím ochrany zopakujete čistenie.</string>
+    <string name="app_guard_release">Vypnúť ochranu a odstrániť pravidlá</string>
+</resources>

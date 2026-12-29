@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Geselecteerde apps beschermen bij verbindingsverlies</string>
+    <string name="app_guard_detail">Als de standaardroute van de kerneltunnel wegvalt, worden directe verbindingen van geselecteerde apps geblokkeerd. Handmatig stoppen heft de bescherming op.</string>
+    <string name="app_guard_active">Bescherming actief. Zonder tunnelroute zijn directe IPv4- en IPv6-verbindingen geblokkeerd.</string>
+    <string name="app_guard_pending">Bescherming uit. Gebruik een kerneltunnel met geselecteerde apps en een standaardroute.</string>
+    <string name="app_guard_held">De vorige selectie blijft tijdens het herstel beschermd.</string>
+    <string name="app_guard_error">Controleer de kernelmodus, de applijst en de rootrechten. Schakel de bescherming uit om de regels opnieuw te wissen.</string>
+    <string name="app_guard_release">Bescherming uitschakelen en regels wissen</string>
+</resources>

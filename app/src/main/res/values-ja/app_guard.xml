@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">切断時に選択したアプリを保護</string>
+    <string name="app_guard_detail">カーネルトンネルのデフォルト経路が失われると、選択したアプリの直接接続を遮断します。手動でトンネルを停止すると保護は解除されます。</string>
+    <string name="app_guard_active">保護中。トンネル経路がないときは IPv4 と IPv6 の直接接続を遮断します。</string>
+    <string name="app_guard_pending">保護は無効です。アプリを選択し、デフォルト経路のあるカーネルトンネルを使用してください。</string>
+    <string name="app_guard_held">再接続中も前回選択したアプリを保護します。</string>
+    <string name="app_guard_error">カーネルモード、アプリ一覧、Root 権限を確認してください。保護をオフにするとルールの削除を再試行します。</string>
+    <string name="app_guard_release">保護をオフにしてルールを削除</string>
+</resources>

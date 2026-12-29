@@ -750,4 +750,11 @@
     <string name="vpn_kernel_fallback">内核启动失败，已切换至 Android VPN。</string>
     <string name="entry_load_failed">无法加载入口隧道，请检查入口配置。</string>
     <string name="tunnel_unconfirmed">暂无近期连接状态</string>
+    <string name="app_guard_title">分应用断线保护</string>
+    <string name="app_guard_detail">适用于指定应用、默认路由走内核隧道的配置。隧道路由丢失时，名单内应用暂停联网，恢复后自动放行。主动关闭隧道会解除保护。</string>
+    <string name="app_guard_active">已保护名单内应用。隧道路由丢失时阻止 IPv4 和 IPv6 直连。主动关闭隧道会解除保护。</string>
+    <string name="app_guard_pending">等待使用指定应用和默认路由的内核隧道。当前未启用保护。</string>
+    <string name="app_guard_held">隧道恢复前保留上次的保护规则。如需恢复直连，请关闭保护。</string>
+    <string name="app_guard_error">请检查内核模式、分应用名单和 Root 权限。可能有残留规则，可关闭保护重试清理。</string>
+    <string name="app_guard_release">关闭保护并清理规则</string>
 </resources>

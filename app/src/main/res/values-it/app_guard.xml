@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Proteggi le app selezionate in caso di disconnessione</string>
+    <string name="app_guard_detail">Se il tunnel del kernel perde la rotta predefinita, le connessioni dirette delle app selezionate vengono bloccate. Lo stop manuale disattiva la protezione.</string>
+    <string name="app_guard_active">Protezione attiva. Senza la rotta del tunnel vengono bloccate le connessioni dirette IPv4 e IPv6.</string>
+    <string name="app_guard_pending">Protezione inattiva. Serve un tunnel del kernel con app selezionate e rotta predefinita.</string>
+    <string name="app_guard_held">La selezione precedente resta protetta durante il ripristino.</string>
+    <string name="app_guard_error">Controlla la modalità kernel, le app e i permessi di root. Disattiva la protezione per riprovare la pulizia.</string>
+    <string name="app_guard_release">Disattiva la protezione e rimuovi le regole</string>
+</resources>

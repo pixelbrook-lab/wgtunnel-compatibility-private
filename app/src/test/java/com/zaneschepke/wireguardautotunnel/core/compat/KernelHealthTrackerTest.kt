@@ -44,11 +44,13 @@ class KernelHealthTrackerTest {
     @Test
     fun initialHandshakeRespectsGraceWindow() {
         val tracker = KernelHealthTracker()
-        val duringGrace = tracker.evaluate(sample(nowMs = 10_000L, startedAtMs = 0L, handshakeSec = 0L))
+        val duringGrace =
+            tracker.evaluate(sample(nowMs = 10_000L, startedAtMs = 0L, handshakeSec = 0L))
         assertEquals(Tunnel.State.Starting, duringGrace.transportState)
         assertTrue(duringGrace.probingNeeded)
 
-        val afterGrace = tracker.evaluate(sample(nowMs = 15_000L, startedAtMs = 0L, handshakeSec = 0L))
+        val afterGrace =
+            tracker.evaluate(sample(nowMs = 15_000L, startedAtMs = 0L, handshakeSec = 0L))
         assertEquals(Tunnel.State.Up.HandshakeFailure, afterGrace.transportState)
         assertTrue(afterGrace.probingNeeded)
     }
@@ -301,7 +303,8 @@ class KernelHealthTrackerTest {
         assertFalse(dump.contains("---IFSTATS---"))
         assertEquals(KernelInterfaceCounters(139694L, 98300L, 706L, 0L), counters)
 
-        val legacy = "priv\tpub\t51820\t0x1000000\nAAAA\t(none)\t203.0.113.10:51820\t0.0.0.0/0\t1764498000\t100\t200\toff"
+        val legacy =
+            "priv\tpub\t51820\t0x1000000\nAAAA\t(none)\t203.0.113.10:51820\t0.0.0.0/0\t1764498000\t100\t200\toff"
         val (legacyDump, legacyCounters) = KernelTunnelPlanBuilder.splitStatsOutput(legacy)
         assertEquals(legacy, legacyDump)
         assertNull(legacyCounters)

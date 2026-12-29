@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">A kijelölt alkalmazások védelme kapcsolatvesztéskor</string>
+    <string name="app_guard_detail">Ha a kernelalagút alapértelmezett útvonala eltűnik, a kijelölt alkalmazások közvetlen kapcsolatai le lesznek tiltva. A kézi leállítás kikapcsolja a védelmet.</string>
+    <string name="app_guard_active">A védelem aktív. Az alagút útvonala nélkül a közvetlen IPv4- és IPv6-kapcsolatok le vannak tiltva.</string>
+    <string name="app_guard_pending">A védelem inaktív. Alkalmazáslistával és alapértelmezett útvonallal rendelkező kernelalagút szükséges.</string>
+    <string name="app_guard_held">A helyreállítás során a korábban kijelölt alkalmazások védve maradnak.</string>
+    <string name="app_guard_error">Ellenőrizze a kernelmódot, a listát és a root jogosultságot. A törlés újrapróbálásához kapcsolja ki a védelmet.</string>
+    <string name="app_guard_release">Védelem kikapcsolása és szabályok törlése</string>
+</resources>

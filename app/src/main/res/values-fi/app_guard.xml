@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_guard_title">Suojaa valitut sovellukset yhteyden katketessa</string>
+    <string name="app_guard_detail">Jos ytimen tunnelin oletusreitti katoaa, valittujen sovellusten suorat yhteydet estetään. Tunnelin pysäyttäminen käsin poistaa suojauksen.</string>
+    <string name="app_guard_active">Suojaus käytössä. Suorat IPv4- ja IPv6-yhteydet estetään, kun tunnelin reitti puuttuu.</string>
+    <string name="app_guard_pending">Suojaus ei ole käytössä. Ytimen tunneli tarvitsee sovellusvalinnan ja oletusreitin.</string>
+    <string name="app_guard_held">Aiemmin valitut sovellukset pysyvät suojattuina palautuksen ajan.</string>
+    <string name="app_guard_error">Tarkista ydintila, sovellusluettelo ja pääkäyttäjän oikeudet. Poista suojaus käytöstä ja yritä siivousta uudelleen.</string>
+    <string name="app_guard_release">Poista suojaus ja säännöt</string>
+</resources>
