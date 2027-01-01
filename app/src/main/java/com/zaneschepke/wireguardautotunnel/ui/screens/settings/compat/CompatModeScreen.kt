@@ -46,6 +46,7 @@ import com.zaneschepke.wireguardautotunnel.core.compat.CompatDetectionMode
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatModeCoordinator
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatPausePhase
 import com.zaneschepke.wireguardautotunnel.core.compat.CompatSettings
+import com.zaneschepke.wireguardautotunnel.core.compat.DnsGuardIssue
 import com.zaneschepke.wireguardautotunnel.core.compat.EffectiveAppMode
 import com.zaneschepke.wireguardautotunnel.core.compat.GuardStatus
 import com.zaneschepke.wireguardautotunnel.core.compat.MonitorTier
@@ -312,6 +313,9 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
             val dnsGuardTitle =
                 when {
                     dnsGuard.busy -> stringResource(R.string.dns_guard_updating)
+                    dnsGuard.issue == DnsGuardIssue.NOT_EXECUTABLE ->
+                        stringResource(R.string.dns_guard_permission_title)
+                    dnsGuard.issue != null -> stringResource(R.string.dns_guard_unready_title)
                     dnsGuard.actionFailed -> stringResource(R.string.dns_guard_action_failed)
                     !dnsGuard.probed -> stringResource(R.string.dns_guard_checking)
                     dnsGuard.rootUnavailable -> stringResource(R.string.dns_guard_need_root_title)
@@ -327,6 +331,9 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
                 }
             val dnsGuardDetail =
                 when {
+                    dnsGuard.issue == DnsGuardIssue.NOT_EXECUTABLE ->
+                        stringResource(R.string.dns_guard_permission_detail)
+                    dnsGuard.issue != null -> stringResource(R.string.dns_guard_unready_detail)
                     dnsGuard.actionFailed -> stringResource(R.string.dns_guard_action_failed_detail)
                     dnsGuard.rootUnavailable -> stringResource(R.string.dns_guard_need_root_detail)
                     !dnsGuard.probed -> stringResource(R.string.dns_guard_checking_detail)

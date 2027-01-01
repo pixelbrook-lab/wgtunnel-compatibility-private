@@ -903,6 +903,10 @@
     <string name="dns_guard_active_detail">Protecting %1$d UID ranges · %2$d tunneled · %3$d fail-closed · %4$d errors (tap to refresh).</string>
     <string name="dns_guard_standby_title">Kernel DNS guard on standby</string>
     <string name="dns_guard_standby_detail">Daemon is running and will attach automatically when a kernel WireGuard tunnel is active (tap to refresh).</string>
+    <string name="dns_guard_permission_title">DNS Guard cannot run</string>
+    <string name="dns_guard_permission_detail">The daemon lacks execute permission. Turn protection on to repair it, then install module v1.0.1 or later for a permanent fix.</string>
+    <string name="dns_guard_unready_title">DNS Guard is not ready</string>
+    <string name="dns_guard_unready_detail">No matching daemon, DNS socket and current status. Tap to refresh. If this persists, check the module in your root manager.</string>
     <string name="dns_guard_stopped_title">Kernel DNS guard stopped</string>
     <string name="dns_guard_stopped_detail">Native system dnsproxyd is restored. Turn on the switch below to resume protection.</string>
     <string name="dns_guard_action_failed">Kernel DNS leak guard · Action failed</string>

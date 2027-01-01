@@ -17,7 +17,9 @@ def find_clang():
             os.path.join(base, 'toolchains', 'llvm', 'prebuilt', '*', 'bin', 'aarch64-linux-android31-clang*'),
             os.path.join(base, 'ndk', '*', 'toolchains', 'llvm', 'prebuilt', '*', 'bin', 'aarch64-linux-android31-clang*'),
         ):
-            hits = sorted(glob.glob(pat))
+            # Exclude clang++ and prefer Windows' command wrapper over the Unix script.
+            wanted = 'aarch64-linux-android31-clang' + ('.cmd' if os.name == 'nt' else '')
+            hits = sorted(p for p in glob.glob(pat) if os.path.basename(p) == wanted)
             if hits:
                 return hits[-1]
     c = shutil.which('aarch64-linux-android31-clang')
@@ -41,28 +43,31 @@ for strip_name in ('llvm-strip.exe', 'llvm-strip'):
         subprocess.run([strip, BIN_DST], check=True)
         break
 
-zip_path = os.path.join(OUT_DIR, 'wg-dns-guard-v1.0.0-arm64.zip')
+version = next(line.split('=', 1)[1].strip() for line in
+               open(os.path.join(MOD, 'module.prop'), encoding='utf-8') if line.startswith('version='))
+zip_path = os.path.join(OUT_DIR, f'wg-dns-guard-{version}-arm64.zip')
+entries = ('action.sh', 'config.conf.example', 'customize.sh', 'guard-lib.sh', 'module.prop',
+           'sepolicy.rule', 'service.sh', 'uninstall.sh', 'bin/wg-dnsproxyd')
 with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-    for base, _, files in os.walk(MOD):
-        for fn in sorted(files):
-            full = os.path.join(base, fn)
-            rel = os.path.relpath(full, MOD).replace('\\', '/')
-            data = open(full, 'rb').read()
-            if rel.endswith(('.sh', '.prop', '.rule', '.example')):
-                data = data.replace(b'\r\n', b'\n')
-            zi = zipfile.ZipInfo(rel)
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            # Set executable mode for scripts and binary
-            if rel.endswith('.sh') or rel.startswith('bin/'):
-                zi.external_attr = 0o100755 << 16
-            else:
-                zi.external_attr = 0o100644 << 16
-            zf.writestr(zi, data)
+    for rel in entries:
+        with open(os.path.join(MOD, rel), 'rb') as f:
+            data = f.read()
+        if not rel.startswith('bin/'):
+            data = data.replace(b'\r\n', b'\n')
+        zi = zipfile.ZipInfo(rel)
+        zi.create_system = 3  # Encode Unix modes even when building on Windows.
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.external_attr = (0o100755 if rel.endswith('.sh') or rel.startswith('bin/') else 0o100644) << 16
+        zf.writestr(zi, data)
+
+with zipfile.ZipFile(zip_path) as zf:
+    if zf.testzip() or (zf.getinfo('bin/wg-dnsproxyd').external_attr >> 16) != 0o100755:
+        raise RuntimeError('Invalid module archive or executable mode')
 
 sha_bin = hashlib.sha256(open(BIN_DST, 'rb').read()).hexdigest()
 sha_zip = hashlib.sha256(open(zip_path, 'rb').read()).hexdigest()
 with open(os.path.join(OUT_DIR, 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\n') as f:
-    f.write(f'{sha_zip}  wg-dns-guard-v1.0.0-arm64.zip\n')
+    f.write(f'{sha_zip}  {os.path.basename(zip_path)}\n')
     f.write(f'{sha_bin}  bin/wg-dnsproxyd\n')
 
 print(f'OK bin={os.path.getsize(BIN_DST)} bytes sha256={sha_bin}')

@@ -1,43 +1,46 @@
-# WG Kernel Split-DNS Guard
+# WG DNS Guard v1.0.1
 
-专为 Android **内核态分应用 WireGuard**（如 WG Tunnel Kernel Stealth 模式）设计的轻量 Root 伴生模块，彻底消除外出 5G / 公共 Wi-Fi 下因 Android `netd` 绕过 UID 规则导致的 DNS 泄露与域名污染。
+为 Android 内核 WireGuard 分应用模式提供系统 DNS 分流。模块单独安装，配套设置页位于 WG Tunnel 的 **设置 → 兼容模式**。
 
-## 它解决什么痛点
+## 安装与升级
 
-在 Android 上以「内核态 + 分应用白名单」运行 WireGuard 时，常见方案只用 `iptables --uid-owner` 劫持 App 的 53 端口，但 Android 90% 以上的 App（包括 Telegram、X、ChatGPT、YouTube、Discord 及多数原生/Java 应用）并不是自己发 UDP 53 包，而是经 `/dev/socket/dnsproxyd` 交给系统进程 `netd`（`uid=0`）代发查询。
+1. 使用支持内核 WireGuard 的 ARM64 设备。客户端需要建立按 UID 选择的 IPv4 默认路由，并提供隧道内可达的 DNS。
+2. 在 KernelSU 或 Magisk 管理器中选择 [v1.0.1 ZIP](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix6/WG-Tunnel-DNS-Guard-v1.0.1-arm64.zip)。若提示待重启，完成重启后再检查状态。升级会保留 `/data/adb/wg-dns-guard/config.conf`。
+3. 查看管理器的模块操作页，或在 WG Tunnel 中点按状态行。隧道启用时应显示有效接口、DNS 和非零 UID 区间。用名单内应用发起新查询并刷新计数，再核对名单外应用仍能访问网络。
 
-结果就是：手机一旦离开家庭 Wi-Fi，切到 5G 蜂窝或外部 Wi-Fi，**纳管海外 App 的域名解析会直接经 `netd` 明文发给运营商 DNS 或公共 Wi-Fi DNS**，既泄露访问记录，又直接遭遇国内 DNS 污染，导致连回家里或远端 WG 也打不开网页。
+### 隧道已连接但应用无法解析域名
 
-## 装完之后的直观变化
+先看运行状态。v1.0.0 在部分管理器解压后，`bin/wg-dnsproxyd` 可能丢失执行权限。v1.0.1 使用 `customize.sh` 在安装阶段明确设置权限，并在开机和手动启动时复核。启动失败会保留简短的原因，操作页只显示已核实的进程和状态。
 
-- **零泄露、零污染**：所有被 WireGuard 纳管的海外 App，其系统 DNS 解析（`getaddrinfo`、`gethostbyname`、`resnsend`）全部自动从 WireGuard 隧道网卡加密发往隧道指定的 DNS 服务器，且支持上游超时 Fail-Closed（绝不悄悄回退运营商 DNS）。
-- **国内直连 App 零影响**：未纳入 WireGuard 分应用列表的国产、银行、系统 App 与 WireGuard 自身解析端点，100% 原样透传系统原生 `netd`，不绕路、不增加延迟、不产生死锁。
-- **保持完全隐身与零炸机设计**：不创建 `VpnService`（无状态栏 VPN 钥匙图标、不触发 `TRANSPORT_VPN` 检测），不注入 `netd` 内存（免疫系统与 APEX 更新），进程停止或模块卸载瞬间原子还原原生 `/dev/socket/dnsproxyd`。
-- **开箱自动联动，免维护**：每 2 秒自动感知内核 WireGuard 接口启停、路由表、隧道 DNS 与分应用 UID 列表变化；隧道活跃时同步补防纳管 App 绕道偷跑 DoT（853）、IPv6 53 与常见公共 DoH 裸 IP，隧道关闭即自动撤防。
+以下是只读检查命令，需在设备的 Root 终端运行。
 
-## 适用环境与安装方式
-
-- **系统与配套要求**：Android 12–17（64 位 `arm64-v8a`），已获取 KernelSU 或 Magisk Root，且使用内核态分应用 WireGuard（如 WG Tunnel Kernel Stealth 模式或同类原生 `wg` 分应用路由方案）。本模块为独立伴生模块，不修改也不依赖特定 WireGuard 客户端的包名或签名。
-- **安装与覆盖升级**：下载 Release 中的免解压刷机包 `wg-dns-guard-v1.0.0-arm64.zip`，直接在 KernelSU / Magisk 管理器中刷入并重启即可生效（或通过模块 Action 按钮查看实时运行状态）。后续升级可直接覆盖刷入，`/data/adb/wg-dns-guard/config.conf` 自定义配置自动保留；禁用或卸载模块时会自动清理规则并瞬时还原系统原生 DNS 代理。
-- **可选配置**：首次运行会在 `/data/adb/wg-dns-guard/config.conf` 生成默认配置（默认全部自动探测，无需手填），可按需指定 `WG_IFACE`、`UPSTREAM_DNS`、`FAIL_CLOSED`、`BLOCK_DOH_BYPASS` 等参数。
-
-## 从源码编译
-
-需要 Python 3 与 Android NDK（r25+，含 `aarch64-linux-android31-clang`）：
-
-```bash
-export ANDROID_NDK_HOME=/path/to/android-ndk
-python3 build.py
+```sh
+cd /data/adb/modules/wg_dns_guard
+ls -l bin/wg-dnsproxyd
+sh action.sh
 ```
 
-编译产物位于 `dist/wg-dns-guard-v1.0.0-arm64.zip` 与 `dist/SHA256SUMS.txt`。
+正常安装后守护程序具有执行权限。管理器显示的版本号可能先于实际程序更新。若启动失败，先检查文件完整性、执行权限和模块策略。手动停用模块前请了解系统默认 DNS 可能重新接管查询。
 
-<details>
-<summary>技术实现细节与 SELinux 边界说明</summary>
+## 分流与恢复
 
-1. **原子接管与零间隙还原**：启动时先在仅 root 可访问的 `/dev/socket/.wgdns_priv/dnsproxyd_orig` 对原生 `/dev/socket/dnsproxyd` 建立硬链接（不修改原 inode 权限），再将新监听的 Unix Stream Socket（`0660 root:inet`、`u:object_r:dnsproxyd_socket:s0`）在同一 `tmpfs` 内原子 `rename()` 覆盖至 `/dev/socket/dnsproxyd`，跨所有 mount namespace 即刻生效且不重启 `netd`；退出或看门狗捕获异常退出时原子切回原生 socket。
-2. **内核认证 UID 分流**：对每个连接调用 `getsockopt(SO_PEERCRED)` 获取内核认证的 `caller_uid`。仅当活跃内核 WG 路由表包含该 UID 时截获 `getaddrinfo` / `gethostbyname` / `resnsend`（对无 IPv6 路由的隧道直接屏蔽 `AAAA`，拦截 `gethostbyaddr` 防 PTR 泄露），并使用 `SO_BINDTODEVICE(<wg_iface>)` + 绑定隧道源 IP 直发 `<upstream_dns>:53`（UDP 遇 `TC=1` 自动回退 TCP 53）。其余 UID 零解析双向 `poll` 透传原 `netd`。
-3. **SELinux 最小权限策略**：整机维持 `SELinux Enforcing`，通过 `sepolicy.rule` 定义独立进程域 `wg_dnsguard_t`，仅放行 `domain -> wg_dnsguard_t:unix_stream_socket { connectto read write getattr getopt setopt shutdown }`，不向任何普通 App 暴露 `su`/`ksu` 域权限。
-4. **防绕过补防链**：隧道激活期间动态加载 `WG_DNSGUARD`（IPv4）与 `WG_DNSGUARD6`（IPv6）独立链，仅对纳管 UID 封堵 TCP/UDP 853、IPv6 53 及常见公共 DoH/HttpDNS 裸 IP 443，隧道停止即自动清空。
+- 守护程序保存原生 `dnsproxyd` 套接字，按 `SO_PEERCRED` 提供的调用方 UID 匹配当前隧道规则。名单内的系统解析请求从隧道接口发往指定 DNS，其他请求交给原生解析服务。
+- 默认每两秒检查一次隧道。读取 NAT 规则时会短暂等待锁。如接口、源地址和表号不变，默认最多沿用两轮已知 DNS，应用名单仍按本轮读取。超过两轮后，若已知名单仍在且 `FAIL_CLOSED=1`，名单内应用的解析请求会收到错误。没有活动隧道或没有名单时按系统路径处理。
+- 进程启动后，状态文件含本次 PID。监督脚本用文件锁避免重复启动，平滑退出和进程崩溃时尝试还原系统解析套接字。移除策略路由时会检查本模块的接口和表号。
+- 可在配置文件中指定 `WG_IFACE`、`UPSTREAM_DNS`、`POLL_SEC` 和 `DNS_TIMEOUT_MS`。配置样例见 [config.conf.example](module/config.conf.example)。`BLOCK_DOH_BYPASS` 仅覆盖指定端口和内置的常见公共 DNS 地址。应用自带的加密解析、没有对应 UID 规则的请求，以及防护进程未运行的时间段均存在覆盖限制。
 
-</details>
+## 适用边界
+
+本版用 Android 16、HyperOS 3、KernelSU Next 验证。需要系统提供 `runcon` 和 `flock`，进程使用独立的 [SELinux 域](module/sepolicy.rule)。该域使用 permissive 模式，系统全局仍可保持 Enforcing。无法进入目标域时脚本会报错。未对 Magisk、所有 Android 版本、整机冷启动和长期待机作完整验证。
+
+## 构建
+
+需要 Python 3 和提供 `aarch64-linux-android31-clang` 的 Android NDK。在此目录运行下列命令。
+
+```sh
+export ANDROID_NDK_HOME=/path/to/android-ndk
+python3 build.py
+python3 -m unittest discover -s tests
+```
+
+产物位于 `dist/`，包括模块 ZIP 和 SHA-256 校验值。构建脚本只打包列出的模块文件，在 Windows 上也会写入 Unix 文件模式。

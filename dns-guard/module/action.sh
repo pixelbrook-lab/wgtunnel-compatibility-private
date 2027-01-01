@@ -1,11 +1,15 @@
 #!/system/bin/sh
-# KernelSU Manager Action button: show live status
-STATUS="/data/adb/wg-dns-guard/status.json"
-PID_FILE="/data/adb/wg-dns-guard/daemon.pid"
+MODDIR=$(cd "$(dirname "$0")" && pwd -P) || exit 1
+. "$MODDIR/guard-lib.sh" || exit 1
 echo "=== WG Kernel Split-DNS Guard ==="
-if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    echo "Daemon: RUNNING (PID $(cat "$PID_FILE"))"
+if [ -e "$MODDIR/disable" ] || [ -e "$MODDIR/remove" ]; then
+    echo "Module disabled or pending removal"
+elif [ ! -x "$BIN" ]; then
+    echo "Daemon not executable. Reinstall the current module."
+elif pid=$(guard_pid) && guard_ready "$pid"; then
+    echo "Daemon: RUNNING (PID $pid)"
+    cat "$STATUS"
 else
-    echo "Daemon: STOPPED"
+    echo "Daemon: NOT READY"
+    if [ -s "$ERROR_FILE" ]; then cat "$ERROR_FILE"; fi
 fi
-[ -f "$STATUS" ] && cat "$STATUS" || echo "No status.json yet"

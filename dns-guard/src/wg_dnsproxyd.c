@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -49,6 +50,7 @@
 #define STATUS_PATH          "/data/adb/wg-dns-guard/status.json"
 #define LOG_PATH             "/data/adb/wg-dns-guard/daemon.log"
 
+#define OIF_RULE_FILE        "/data/adb/wg-dns-guard/oif.rule"
 #define OIF_RULE_PREF        11050
 #define MAX_UID_RANGES 512
 #define MAX_IPS        16
@@ -197,8 +199,21 @@ static int run_cmd_capture(const char *cmd, char *out, size_t out_sz) {
 }
 
 static void cleanup_bypass_firewall(void) {
+    /* Priority alone does not prove ownership. Preserve other policy rules. */
+    FILE *owner = fopen(OIF_RULE_FILE, "r");
+    if (owner) {
+        char iface[16], remove_cmd[192];
+        unsigned table;
+        if (fscanf(owner, "%15s %u", iface, &table) == 2 && is_valid_iface(iface) && table) {
+            snprintf(remove_cmd, sizeof(remove_cmd),
+                     "ip -4 rule del pref %d iif lo oif %s uidrange 0-0 lookup %u 2>/dev/null",
+                     OIF_RULE_PREF, iface, table);
+            (void)system(remove_cmd);
+        }
+        fclose(owner);
+        unlink(OIF_RULE_FILE);
+    }
     static const char *cmd =
-        "while ip -4 rule del pref 11050 2>/dev/null; do :; done; "
         "while iptables -t filter -D OUTPUT -j WG_DNSGUARD 2>/dev/null; do :; done; "
         "iptables -t filter -F WG_DNSGUARD 2>/dev/null || true; "
         "iptables -t filter -F WG_DNSGUARD_DOH 2>/dev/null || true; "
@@ -223,10 +238,19 @@ static void apply_bypass_firewall(const runtime_state_t *st) {
     {
         char rcmd[192];
         snprintf(rcmd, sizeof(rcmd),
-                 "ip -4 rule add pref %d iif lo oif %s uidrange 0-0 lookup %u 2>/dev/null || true",
+                 "ip -4 rule add pref %d iif lo oif %s uidrange 0-0 lookup %u 2>/dev/null",
                  OIF_RULE_PREF, st->wg_iface, st->route_table);
-        int rc = system(rcmd);
-        (void)rc;
+        FILE *owner = fopen(OIF_RULE_FILE, "w");
+        if (!owner) {
+            log_msg("ERR", "cannot record owned DNS route");
+            return;
+        }
+        int written = fprintf(owner, "%s %u\n", st->wg_iface, st->route_table);
+        if (fclose(owner) || written <= 0 || system(rcmd) != 0) {
+            unlink(OIF_RULE_FILE);
+            log_msg("ERR", "cannot install DNS route");
+            return;
+        }
     }
 
     if (!g_cfg.block_doh_bypass) return;
@@ -290,6 +314,8 @@ static void write_status_json(const runtime_state_t *st) {
     if (!fp) return;
     fprintf(fp,
             "{\n"
+            "  \"pid\": %d,\n"
+            "  \"block_doh_bypass\": %s,\n"
             "  \"active\": %s,\n"
             "  \"wg_iface\": \"%s\",\n"
             "  \"wg_src_ip\": \"%s\",\n"
@@ -305,6 +331,8 @@ static void write_status_json(const runtime_state_t *st) {
             "  \"fail_closed_queries\": %llu,\n"
             "  \"errors\": %llu\n"
             "}\n",
+            (int)getpid(),
+            g_cfg.block_doh_bypass ? "true" : "false",
             st->active ? "true" : "false",
             st->wg_iface,
             st->wg_src_ip,
@@ -441,7 +469,8 @@ static void probe_runtime_state(runtime_state_t *out) {
         snprintf(tbl_needle, sizeof(tbl_needle), "lookup %u", out->route_table);
         char *save = NULL;
         for (char *ln = strtok_r(buf, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) {
-            if (!strstr(ln, tbl_needle)) continue;
+            const char *lookup = strstr(ln, tbl_needle);
+            if (!lookup || isdigit((unsigned char)lookup[strlen(tbl_needle)])) continue;
             char *u = strstr(ln, "uidrange ");
             if (!u) continue;
             u += 9;
@@ -459,7 +488,7 @@ static void probe_runtime_state(runtime_state_t *out) {
     /* 5. Discover upstream DNS IPv4: config override -> iptables nat DNAT rule -> fail */
     if (g_cfg.upstream_dns_override[0]) {
         snprintf(out->upstream_dns, sizeof(out->upstream_dns), "%s", g_cfg.upstream_dns_override);
-    } else if (run_cmd_capture("iptables -t nat -S 2>/dev/null", buf, sizeof(buf)) == 0) {
+    } else if (run_cmd_capture("iptables -w 1 -t nat -S 2>/dev/null", buf, sizeof(buf)) == 0) {
         char *save = NULL;
         for (char *ln = strtok_r(buf, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) {
             if (!strstr(ln, "--dport 53") || !strstr(ln, "--to-destination ")) continue;
@@ -487,7 +516,9 @@ static void probe_runtime_state(runtime_state_t *out) {
 }
 
 static bool is_uid_tunneled_locked(const runtime_state_t *st, uint32_t uid) {
-    if (!st->active || uid == 0) return false;
+    /* A known selected UID must not fall through to netd just because the
+     * upstream rule is momentarily missing. With no UID policy, pass through. */
+    if (uid == 0 || (!st->active && !g_cfg.fail_closed)) return false;
     for (size_t i = 0; i < st->range_count; i++) {
         if (uid >= st->ranges[i].start && uid <= st->ranges[i].end) return true;
     }
@@ -607,13 +638,19 @@ static ssize_t exchange_dns_tcp(const char *wg_iface, const char *wg_src_ip, con
                          .tv_usec = (g_cfg.dns_timeout_ms % 1000) * 1000};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, wg_iface, (socklen_t)(strlen(wg_iface) + 1));
+    if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, wg_iface, (socklen_t)(strlen(wg_iface) + 1)) < 0) {
+        close(fd);
+        return -1;
+    }
 
     struct sockaddr_in src;
     memset(&src, 0, sizeof(src));
     src.sin_family = AF_INET;
     inet_pton(AF_INET, wg_src_ip, &src.sin_addr);
-    bind(fd, (struct sockaddr *)&src, sizeof(src));
+    if (bind(fd, (struct sockaddr *)&src, sizeof(src)) < 0) {
+        close(fd);
+        return -1;
+    }
 
     struct sockaddr_in dst;
     memset(&dst, 0, sizeof(dst));
@@ -649,6 +686,9 @@ static ssize_t exchange_dns_tcp(const char *wg_iface, const char *wg_src_ip, con
 static ssize_t exchange_dns_via_wg(const char *wg_iface, const char *wg_src_ip, const char *dns_ip,
                                    const uint8_t *q, size_t qlen, uint8_t *resp, size_t resp_cap) {
     if (qlen < 12 || qlen > MAX_DNS_PKT) return -1;
+    if (!is_valid_iface(wg_iface) || !is_valid_ipv4(wg_src_ip) || !is_valid_ipv4(dns_ip)) {
+        return -1;
+    }
 
     for (int attempt = 0; attempt < 2; attempt++) {
         int fd = (int)syscall(SYS_socket, AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
@@ -667,7 +707,10 @@ static ssize_t exchange_dns_via_wg(const char *wg_iface, const char *wg_src_ip, 
         memset(&src, 0, sizeof(src));
         src.sin_family = AF_INET;
         inet_pton(AF_INET, wg_src_ip, &src.sin_addr);
-        bind(fd, (struct sockaddr *)&src, sizeof(src));
+        if (bind(fd, (struct sockaddr *)&src, sizeof(src)) < 0) {
+            close(fd);
+            return -1;
+        }
 
         struct sockaddr_in dst;
         memset(&dst, 0, sizeof(dst));
@@ -1184,13 +1227,28 @@ static void *client_worker(void *arg) {
 
 static void *state_watcher(void *arg) {
     (void)arg;
-    runtime_state_t prev;
-    memset(&prev, 0, sizeof(prev));
+    /* The initial state has already been applied before accepting queries. */
+    runtime_state_t prev = g_state;
+    unsigned missed_dns = 0;
     int tick = 0;
 
     while (!g_stop) {
         runtime_state_t cur;
         probe_runtime_state(&cur);
+        /* netd and WG may briefly rebuild the NAT chains. Reuse only the
+         * resolver address, never an old UID list, and never across tunnels.
+         * After two missed polls a selected UID fails closed by default. */
+        if (cur.active) {
+            missed_dns = 0;
+        } else if (g_cfg.fail_closed && prev.active && cur.range_count > 0 &&
+                   !cur.upstream_dns[0] && cur.route_table == prev.route_table &&
+                   strcmp(cur.wg_iface, prev.wg_iface) == 0 &&
+                   strcmp(cur.wg_src_ip, prev.wg_src_ip) == 0 && missed_dns < 2) {
+            missed_dns++;
+            snprintf(cur.upstream_dns, sizeof(cur.upstream_dns), "%s", prev.upstream_dns);
+            cur.active = true;
+            log_msg("INF", "DNS rule temporarily absent; reusing tunnel resolver (%u/2)", missed_dns);
+        }
         bool changed = !states_equal(&prev, &cur);
         if (changed) {
             pthread_rwlock_wrlock(&g_state_lock);
@@ -1232,7 +1290,13 @@ static void restore_dnsproxyd(void) {
         g_listen_fd = -1;
     }
     unlink(DNSPROXYD_OUR_PATH);
-    unlink(DNSPROXYD_ORIG_PATH);
+    struct stat restored, original;
+    if (stat(DNSPROXYD_PATH, &restored) == 0 && stat(DNSPROXYD_ORIG_PATH, &original) == 0 &&
+        restored.st_dev == original.st_dev && restored.st_ino == original.st_ino) {
+        unlink(DNSPROXYD_ORIG_PATH);
+    } else {
+        log_msg("ERR", "socket recovery pending; preserving original for supervisor");
+    }
     unlink(DNSPROXYD_STAGE_PATH);
     rmdir(DNSPROXYD_PRIV_DIR);
     cleanup_bypass_firewall();
@@ -1278,10 +1342,14 @@ static bool setup_dnsproxyd_intercept(void) {
     }
 
     /* Match exact Android dnsproxyd permissions (root:inet 0660) & SELinux file label */
-    chown(DNSPROXYD_OUR_PATH, 0, 3003);
-    chmod(DNSPROXYD_OUR_PATH, 0660);
-    int rc = system("chcon u:object_r:dnsproxyd_socket:s0 " DNSPROXYD_OUR_PATH " 2>/dev/null || true");
-    (void)rc;
+    if (chown(DNSPROXYD_OUR_PATH, 0, 3003) != 0 ||
+        chmod(DNSPROXYD_OUR_PATH, 0660) != 0 ||
+        system("chcon u:object_r:dnsproxyd_socket:s0 " DNSPROXYD_OUR_PATH " 2>/dev/null") != 0) {
+        log_msg("ERR", "could not prepare socket permissions; leaving native DNS intact");
+        close(lfd);
+        unlink(DNSPROXYD_OUR_PATH);
+        return false;
+    }
 
     /* Atomic same-tmpfs rename: immediately visible across ALL mount namespaces without restarting netd */
     if (rename(DNSPROXYD_OUR_PATH, DNSPROXYD_PATH) != 0) {
@@ -1301,7 +1369,7 @@ int main(int argc, char **argv) {
     bool daemonize = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0) {
-            puts("wg-dnsproxyd 1.0.0");
+            puts("wg-dnsproxyd 1.0.1");
             return 0;
         } else if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--daemon") == 0) {
             daemonize = true;
@@ -1318,21 +1386,30 @@ int main(int argc, char **argv) {
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
+    umask(0077);
     mkdir("/data/adb/wg-dns-guard", 0700);
+    int lock_fd = open("/data/adb/wg-dns-guard/daemon.lock",
+                       O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB) != 0) return 1;
+    unlink(STATUS_PATH);
     load_config();
 
     /* Initial synchronous probe so rules are live before taking over socket */
     probe_runtime_state(&g_state);
     apply_bypass_firewall(&g_state);
-    write_status_json(&g_state);
-
     if (!setup_dnsproxyd_intercept()) {
         cleanup_bypass_firewall();
         return 1;
     }
 
     pthread_t watch_tid;
-    pthread_create(&watch_tid, NULL, state_watcher, NULL);
+    if (pthread_create(&watch_tid, NULL, state_watcher, NULL) != 0) {
+        restore_dnsproxyd();
+        return 1;
+    }
+    pthread_rwlock_rdlock(&g_state_lock);
+    write_status_json(&g_state);
+    pthread_rwlock_unlock(&g_state_lock);
 
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -1357,6 +1434,7 @@ int main(int argc, char **argv) {
 
     pthread_attr_destroy(&attr);
     pthread_join(watch_tid, NULL);
+    unlink(STATUS_PATH);
     restore_dnsproxyd();
     return 0;
 }

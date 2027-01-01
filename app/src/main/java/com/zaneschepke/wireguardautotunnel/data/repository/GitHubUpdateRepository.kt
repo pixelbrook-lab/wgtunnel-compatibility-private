@@ -7,7 +7,6 @@ import com.zaneschepke.wireguardautotunnel.data.network.GitHubApi
 import com.zaneschepke.wireguardautotunnel.domain.model.AppUpdate
 import com.zaneschepke.wireguardautotunnel.domain.repository.UpdateRepository
 import com.zaneschepke.wireguardautotunnel.util.Constants
-import com.zaneschepke.wireguardautotunnel.util.NumberUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -31,11 +30,15 @@ class GitHubUpdateRepository(
                 }
             release.map { release ->
                 val choice =
-                    ApkAssetSelector.select(
-                        release.assets,
-                        Constants.STANDALONE_FLAVOR,
-                        Build.SUPPORTED_ABIS.toList(),
-                    ) ?: return@map null
+                    if (isNightly) {
+                        ApkAssetSelector.select(
+                            release.assets,
+                            Constants.STANDALONE_FLAVOR,
+                            Build.SUPPORTED_ABIS.toList(),
+                        )
+                    } else {
+                        ForkRelease.select(release, Build.SUPPORTED_ABIS.toList())
+                    } ?: return@map null
                 val newVersion = choice.version
 
                 Timber.i(
@@ -45,7 +48,7 @@ class GitHubUpdateRepository(
                     if (isNightly) {
                         newVersion != currentVersion
                     } else {
-                        NumberUtils.compareVersions(newVersion, currentVersion) > 0
+                        ForkRelease.isNewer(newVersion, currentVersion)
                     }
 
                 if (updateAvailable) {

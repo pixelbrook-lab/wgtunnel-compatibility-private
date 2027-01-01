@@ -768,6 +768,10 @@
     <string name="dns_guard_active_detail">已接管 %1$d 个应用区间 · 隧道解析 %2$d 次 · 断流拦截 %3$d 次 · 异常 %4$d 次（点按刷新）。</string>
     <string name="dns_guard_standby_title">内核 DNS 防护待机中</string>
     <string name="dns_guard_standby_detail">守护进程已运行，等待内核 WireGuard 隧道激活后自动接管分应用 DNS（点按刷新）。</string>
+    <string name="dns_guard_permission_title">DNS 防护缺少执行权限</string>
+    <string name="dns_guard_permission_detail">打开下方开关可尝试修复。请同时将配套模块升级到 v1.0.1 或更高版本，防止重启后再次失效。</string>
+    <string name="dns_guard_unready_title">DNS 防护尚未就绪</string>
+    <string name="dns_guard_unready_detail">暂时无法核实守护进程、DNS 套接字和本次运行状态。点按刷新，如仍未就绪，请在 Root 管理器中检查配套模块。</string>
     <string name="dns_guard_stopped_title">内核 DNS 防护已停止</string>
     <string name="dns_guard_stopped_detail">已自动还原系统原生 dnsproxyd；开启下方开关可重新启用防护。</string>
     <string name="dns_guard_action_failed">内核 DNS 防护 · 操作未完成</string>

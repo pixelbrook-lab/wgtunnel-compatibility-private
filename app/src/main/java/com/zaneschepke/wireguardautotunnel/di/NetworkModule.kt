@@ -7,6 +7,7 @@ import com.zaneschepke.wireguardautotunnel.data.network.KtorClient
 import com.zaneschepke.wireguardautotunnel.data.network.KtorGitHubApi
 import com.zaneschepke.wireguardautotunnel.data.network.StreamingFileDownloader
 import com.zaneschepke.wireguardautotunnel.data.repository.DownloadManagerUpdateDownloader
+import com.zaneschepke.wireguardautotunnel.data.repository.ForkRelease
 import com.zaneschepke.wireguardautotunnel.data.repository.GitHubUpdateRepository
 import com.zaneschepke.wireguardautotunnel.domain.repository.UpdateDownloader
 import com.zaneschepke.wireguardautotunnel.domain.repository.UpdateRepository
@@ -34,7 +35,12 @@ val networkModule = module {
     singleOf(::KtorGitHubApi) bind GitHubApi::class
 
     single<UpdateRepository> {
-        GitHubUpdateRepository(get(), "wgtunnel", "android", get(named(Dispatcher.IO)))
+        GitHubUpdateRepository(
+            get(),
+            ForkRelease.OWNER,
+            ForkRelease.REPO,
+            get(named(Dispatcher.IO)),
+        )
     }
 
     single<UpdateDownloader> {
