@@ -1,0 +1,6 @@
+id=wg_dns_guard
+name=WG Kernel Split-DNS Guard
+version=v1.0.0
+versionCode=100
+author=LocalOpenSource
+description=Per-UID transparent /dev/socket/dnsproxyd proxy and DoT/DoH bypass guard for Android kernel-mode split-tunnel WireGuard (zero VpnService, zero netd memory hook).

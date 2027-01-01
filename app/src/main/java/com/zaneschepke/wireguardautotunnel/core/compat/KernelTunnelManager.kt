@@ -99,6 +99,22 @@ class KernelTunnelManager(
         }
     internal val guardStatus = appGuard.status
 
+    private val dnsGuard = DnsGuardController { command, stdin ->
+        val result = runRootCommand(command, stdin)
+        result.success to result.stdout
+    }
+    internal val dnsGuardStatus: StateFlow<DnsGuardStatus> = dnsGuard.status
+
+    internal suspend fun refreshDnsGuard(): DnsGuardStatus = dnsGuard.refresh()
+
+    internal suspend fun setDnsGuardRunning(enable: Boolean): DnsGuardStatus =
+        dnsGuard.setRunning(enable)
+
+    internal suspend fun updateDnsGuardConfig(
+        failClosed: Boolean,
+        blockDohBypass: Boolean,
+    ): DnsGuardStatus = dnsGuard.updateConfig(failClosed, blockDohBypass)
+
     internal fun hasGuard() = appGuard.hasRecord()
 
     internal suspend fun setAppProtection(enabled: Boolean) = mutex.withLock {

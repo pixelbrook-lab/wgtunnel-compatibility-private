@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pause
@@ -88,6 +89,7 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
     val plan = runtime.plan
     val protection by viewModel.guardStatus.collectAsStateWithLifecycle()
     val changeFailed by viewModel.guardFailed.collectAsStateWithLifecycle()
+    val dnsGuard by viewModel.dnsGuardStatus.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
@@ -305,6 +307,113 @@ fun CompatModeScreen(viewModel: CompatModeViewModel = koinViewModel()) {
                 SurfaceRow(
                     title = stringResource(R.string.app_guard_release),
                     onClick = { viewModel.updateProtection(false) },
+                )
+            }
+            val dnsGuardTitle =
+                when {
+                    dnsGuard.busy -> stringResource(R.string.dns_guard_updating)
+                    dnsGuard.actionFailed -> stringResource(R.string.dns_guard_action_failed)
+                    !dnsGuard.probed -> stringResource(R.string.dns_guard_checking)
+                    dnsGuard.rootUnavailable -> stringResource(R.string.dns_guard_need_root_title)
+                    !dnsGuard.installed -> stringResource(R.string.dns_guard_not_installed_title)
+                    dnsGuard.active ->
+                        stringResource(
+                            R.string.dns_guard_active_title,
+                            dnsGuard.wgIface.ifEmpty { settings.kernelInterfaceName },
+                            dnsGuard.upstreamDns.ifEmpty { "-" },
+                        )
+                    dnsGuard.running -> stringResource(R.string.dns_guard_standby_title)
+                    else -> stringResource(R.string.dns_guard_stopped_title)
+                }
+            val dnsGuardDetail =
+                when {
+                    dnsGuard.actionFailed -> stringResource(R.string.dns_guard_action_failed_detail)
+                    dnsGuard.rootUnavailable -> stringResource(R.string.dns_guard_need_root_detail)
+                    !dnsGuard.probed -> stringResource(R.string.dns_guard_checking_detail)
+                    !dnsGuard.installed -> stringResource(R.string.dns_guard_not_installed_detail)
+                    dnsGuard.active ->
+                        stringResource(
+                            R.string.dns_guard_active_detail,
+                            dnsGuard.managedUidRanges,
+                            dnsGuard.tunneledQueries,
+                            dnsGuard.failClosedQueries,
+                            dnsGuard.errors,
+                        )
+                    dnsGuard.running -> stringResource(R.string.dns_guard_standby_detail)
+                    else -> stringResource(R.string.dns_guard_stopped_detail)
+                }
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.Dns, null) },
+                title = dnsGuardTitle,
+                description = { DescriptionText(dnsGuardDetail) },
+                enabled = !dnsGuard.busy,
+                onClick = { viewModel.refreshDnsGuard() },
+            )
+            if (dnsGuard.installed) {
+                SurfaceRow(
+                    leading = { Icon(Icons.Outlined.Dns, null) },
+                    title = stringResource(R.string.dns_guard_enable_title),
+                    description = {
+                        DescriptionText(
+                            stringResource(
+                                R.string.dns_guard_enable_detail,
+                                dnsGuard.version.ifEmpty { "v1" },
+                            ),
+                        )
+                    },
+                    enabled = !dnsGuard.busy,
+                    onClick = { viewModel.setDnsGuardRunning(!dnsGuard.running) },
+                    trailing = {
+                        ThemedSwitch(
+                            checked = dnsGuard.running,
+                            onClick = { viewModel.setDnsGuardRunning(it) },
+                            enabled = !dnsGuard.busy,
+                        )
+                    },
+                )
+                SurfaceRow(
+                    leading = { Icon(Icons.Outlined.Security, null) },
+                    title = stringResource(R.string.dns_guard_fail_closed_title),
+                    description = {
+                        DescriptionText(stringResource(R.string.dns_guard_fail_closed_detail))
+                    },
+                    enabled = !dnsGuard.busy,
+                    onClick = {
+                        viewModel.updateDnsGuardConfig(
+                            !dnsGuard.failClosed,
+                            dnsGuard.blockDohBypass,
+                        )
+                    },
+                    trailing = {
+                        ThemedSwitch(
+                            checked = dnsGuard.failClosed,
+                            onClick = {
+                                viewModel.updateDnsGuardConfig(it, dnsGuard.blockDohBypass)
+                            },
+                            enabled = !dnsGuard.busy,
+                        )
+                    },
+                )
+                SurfaceRow(
+                    leading = { Icon(Icons.Outlined.Security, null) },
+                    title = stringResource(R.string.dns_guard_block_doh_title),
+                    description = {
+                        DescriptionText(stringResource(R.string.dns_guard_block_doh_detail))
+                    },
+                    enabled = !dnsGuard.busy,
+                    onClick = {
+                        viewModel.updateDnsGuardConfig(
+                            dnsGuard.failClosed,
+                            !dnsGuard.blockDohBypass,
+                        )
+                    },
+                    trailing = {
+                        ThemedSwitch(
+                            checked = dnsGuard.blockDohBypass,
+                            onClick = { viewModel.updateDnsGuardConfig(dnsGuard.failClosed, it) },
+                            enabled = !dnsGuard.busy,
+                        )
+                    },
                 )
             }
         }

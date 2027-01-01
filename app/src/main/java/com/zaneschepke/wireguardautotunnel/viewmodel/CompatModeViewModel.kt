@@ -45,6 +45,7 @@ class CompatModeViewModel(
 
     internal val guardStatus = kernel.guardStatus
     internal val guardFailed = MutableStateFlow(false)
+    internal val dnsGuardStatus = kernel.dnsGuardStatus
 
     fun updateProtection(enabled: Boolean) = intent {
         try {
@@ -57,6 +58,14 @@ class CompatModeViewModel(
         }
     }
 
+    fun refreshDnsGuard() = intent { kernel.refreshDnsGuard() }
+
+    fun setDnsGuardRunning(enabled: Boolean) = intent { kernel.setDnsGuardRunning(enabled) }
+
+    fun updateDnsGuardConfig(failClosed: Boolean, blockDohBypass: Boolean) = intent {
+        kernel.updateDnsGuardConfig(failClosed, blockDohBypass)
+    }
+
     fun requestRoot() = intent { monitors.requestRoot() }
 
     fun requestShizuku() = intent { monitors.requestShizuku() }
@@ -64,6 +73,7 @@ class CompatModeViewModel(
     fun refresh() = intent {
         monitors.refresh()
         bridge.refreshScope()
+        kernel.refreshDnsGuard()
     }
 
     fun requestScopes(packages: Set<String>) = intent { bridge.requestScopes(packages) }

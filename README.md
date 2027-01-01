@@ -2,11 +2,21 @@
 
 基于 [WG Tunnel 5.9.1](https://github.com/wgtunnel/android) 维护。可以指定哪些应用使用 WireGuard，其他应用沿用系统网络。支持内核隧道、Wi-Fi 与蜂窝网络自动切换、动态域名重连和可选的分应用断线保护。
 
-**当前版本 [v5.9.1-compat.2-fix4](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/tag/v5.9.1-compat.2-fix4)** · Android ARM64 · `versionCode 50904`
+**当前版本 [v5.9.1-compat.2-fix5](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/tag/v5.9.1-compat.2-fix5)** · Android ARM64 · `versionCode 50905`
 
-> **升级前请先备份。** fix4 更换了签名证书。使用本分支原签名的 fix3 及更早版本无法直接覆盖安装。卸载会清除应用数据，请先按[换签迁移](#换签迁移)完成备份。已经安装同签名 fix4 的设备无需重复迁移。
+> **覆盖安装说明**：fix5 沿用与 fix4 完全相同的包名与正式发布签名，**已安装同签名 fix4 的设备可直接覆盖安装升级，原有隧道配置、分应用名单与定位 / 电池 / Root 权限均完整保留，无需卸载**。仍在使用旧签名 fix3 及更早版本的设备请先按[换签迁移](#换签迁移)备份后再升级。
 
-[下载签名版 APK](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix4/WG-Tunnel-5.9.1-compat.2-fix4-arm64.apk) · [SHA256SUMS.txt](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix4/SHA256SUMS.txt) · [全部版本](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases)
+[下载签名版 APK](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix5/WG-Tunnel-5.9.1-compat.2-fix5-arm64.apk) · [下载配套 DNS 防护模块 ZIP](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix5/WG-Tunnel-DNS-Guard-v1.0.0-arm64.zip) · [SHA256SUMS.txt](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases/download/v5.9.1-compat.2-fix5/SHA256SUMS.txt) · [全部版本](https://github.com/pixelbrook-lab/wgtunnel-compatibility-private/releases)
+
+## 内核 DNS 泄露防护（fix5 新增）
+
+在 Android 上以内核态分应用运行 WireGuard 时，大部分应用会经系统 `/dev/socket/dnsproxyd` 委托 `netd`（`uid=0`）代发域名解析。外出切到 5G 蜂窝或公共 Wi-Fi 后，这些请求会绕过分应用路由直发运营商 DNS，引发域名泄露与污染。
+
+fix5 将配套 Root 守护模块（源码位于仓内 [dns-guard/](dns-guard/)）与应用内管理整合到同一维护分支：
+
+- **外出 5G 零泄露、零污染**：刷入本版本附带的 `WG-Tunnel-DNS-Guard-v1.0.0-arm64.zip`（KernelSU / Magisk 免解压模块）后，被内核隧道纳管的应用其系统 DNS 解析会自动经隧道发往隧道上游 DNS；名单外国产与系统应用原样透传原生 `netd`，不绕路、无死锁；保持无 VPN 图标与整机 `SELinux Enforcing`。
+- **设置页原生检测与一键控制**：进入 **设置 → 兼容模式 → 内核态隐身隧道** 即可直接查看模块运行状态、接管网卡、上游 DNS、纳管应用区间与解析统计，并支持一键启停防护、开关「断流拒退运营商 DNS（Fail-Closed）」与「拦截纳管应用绕道 DoT / DoH」，改动立即原子写入模块配置并生效。
+- **不改数据库结构、卸载秒还原**：应用设置页仅通过 Root 联动模块配置文件，不改动应用本地数据库结构；未刷入模块时仅提示状态，不影响原有隧道与分流；关闭或卸载模块时瞬间原子还原系统原生 `/dev/socket/dnsproxyd`。
 
 ## 分应用断线保护
 
@@ -54,6 +64,7 @@ fix4 通过 68 项单元测试和 Kotlin 格式检查。已在 Android 16 ARM64 
 
 | 标签 | 版本号 | 主要变化 |
 | --- | --- | --- |
+| `v5.9.1-compat.2-fix5` | 50905 | 整合内核 DNS 泄露防护模块（`dns-guard/`）及兼容模式设置页状态检测、一键启停、Fail-Closed 与 DoT/DoH 拦截联动控制（同签名免卸载直接覆盖 fix4） |
 | `v5.9.1-compat.2-fix4` | 50904 | 新增可选分应用断线保护、恢复状态和清理入口，开始使用新签名 |
 | `v5.9.1-compat.2-fix3` | 50903 | 检测单向断流，支持双栈端点轮换、临时保活复位和降频重试 |
 | `v5.9.1-compat.2-fix2` | 50902 | 批量处理路由和防火墙规则，改进开关反馈及备份校验 |

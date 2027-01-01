@@ -1,0 +1,10 @@
+# WG Kernel Split-DNS Guard configuration (optional; all settings auto-detected by default)
+# Leave WG_IFACE and UPSTREAM_DNS commented out for automatic detection from active WireGuard rules.
+
+# WG_IFACE=
+# UPSTREAM_DNS=
+FAIL_CLOSED=1
+BLOCK_DOH_BYPASS=1
+POLL_SEC=2
+DNS_TIMEOUT_MS=2500
+DEBUG_LOG=0

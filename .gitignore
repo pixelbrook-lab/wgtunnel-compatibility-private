@@ -92,3 +92,6 @@ private-signing/
 restore-code.txt
 device-backup-code.txt
 wgtunnel-backup-*.zip
+dns-guard/dist/
+dns-guard/module/bin/
+dns-guard/__pycache__/

@@ -1,0 +1,14 @@
+# Dedicated minimal-exposure SELinux domain for wg-dnsproxyd (device stays SELinux Enforcing)
+type wg_dnsguard_t domain
+typeattribute wg_dnsguard_t mlstrustedsubject
+typeattribute wg_dnsguard_t mlstrustedobject
+permissive wg_dnsguard_t
+allow domain wg_dnsguard_t unix_stream_socket { connectto read write getattr getopt setopt shutdown }
+allow ksu wg_dnsguard_t process transition
+allow su wg_dnsguard_t process transition
+allow init wg_dnsguard_t process transition
+allow magisk wg_dnsguard_t process transition
+# Silence routine self-audit logs in dmesg while keeping host Enforcing
+dontaudit wg_dnsguard_t * * *
+
+

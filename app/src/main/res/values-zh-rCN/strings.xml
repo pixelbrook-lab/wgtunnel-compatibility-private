@@ -757,4 +757,25 @@
     <string name="app_guard_held">隧道恢复前保留上次的保护规则。如需恢复直连，请关闭保护。</string>
     <string name="app_guard_error">请检查内核模式、分应用名单和 Root 权限。可能有残留规则，可关闭保护重试清理。</string>
     <string name="app_guard_release">关闭保护并清理规则</string>
+    <string name="dns_guard_checking">内核 DNS 防护 · 正在检测</string>
+    <string name="dns_guard_checking_detail">正在查询配套 Root 模块状态，点按可刷新。</string>
+    <string name="dns_guard_updating">内核 DNS 防护 · 正在应用更改…</string>
+    <string name="dns_guard_need_root_title">内核 DNS 防护 · 需要 Root 权限</string>
+    <string name="dns_guard_need_root_detail">授予 Root 权限后可检测并联动配套 dnsproxyd 模块。</string>
+    <string name="dns_guard_not_installed_title">内核 DNS 防护 · 未安装配套模块</string>
+    <string name="dns_guard_not_installed_detail">外出 5G 或公共 Wi-Fi 时，系统 netd 仍可能绕过分应用规则向运营商发 DNS；可在 KernelSU / Magisk 刷入本版本附带的 DNS Guard 模块根治。</string>
+    <string name="dns_guard_active_title">内核 DNS 防护运行中 · %1$s → %2$s</string>
+    <string name="dns_guard_active_detail">已接管 %1$d 个应用区间 · 隧道解析 %2$d 次 · 断流拦截 %3$d 次 · 异常 %4$d 次（点按刷新）。</string>
+    <string name="dns_guard_standby_title">内核 DNS 防护待机中</string>
+    <string name="dns_guard_standby_detail">守护进程已运行，等待内核 WireGuard 隧道激活后自动接管分应用 DNS（点按刷新）。</string>
+    <string name="dns_guard_stopped_title">内核 DNS 防护已停止</string>
+    <string name="dns_guard_stopped_detail">已自动还原系统原生 dnsproxyd；开启下方开关可重新启用防护。</string>
+    <string name="dns_guard_action_failed">内核 DNS 防护 · 操作未完成</string>
+    <string name="dns_guard_action_failed_detail">请确认 Root 权限及 KernelSU / Magisk 模块文件完整，点按刷新重试。</string>
+    <string name="dns_guard_enable_title">启用内核 DNS 泄露防护</string>
+    <string name="dns_guard_enable_detail">配套模块 %1$s：按应用 UID 经隧道解析 DNS，关闭或卸载瞬间还原系统默认。</string>
+    <string name="dns_guard_fail_closed_title">断流拒退运营商 DNS（Fail-Closed）</string>
+    <string name="dns_guard_fail_closed_detail">隧道切换或上游超时时直接拒绝解析，防止悄悄回落运营商明文 DNS。</string>
+    <string name="dns_guard_block_doh_title">拦截纳管应用绕道 DoT / DoH</string>
+    <string name="dns_guard_block_doh_detail">隧道活跃时阻断纳管应用直连 853 端口、IPv6 53 与常见公共 DoH 裸 IP。</string>
 </resources>
